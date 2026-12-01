@@ -58,6 +58,7 @@ The package uses the same layout throughout estimation and post-estimation:
 | `eta` | The `N`-by-`J` matrix of linear indices. |
 | `p` | The `N`-by-`J` matrix of conditional mean shares. |
 | `weights` | The `N` non-negative relative observation weights, aligned with the retained rows. |
+| `cluster`, `n.clusters` | `N` cluster identifiers and the number of positive-weight clusters, when clustering is requested. |
 
 The indices are `i` for observations, `j` and `h` for outcomes, and `k`
 for design columns. Write $x_i$ as a column vector whose first element is
@@ -66,7 +67,7 @@ the linear index $\eta_{ij} = x_i'\beta_j$. The mean function is
 \[
 p_{ij} = \mathbb{E}(y_{ij}\mid x_i)
 = \frac{\exp(\eta_{ij})}{\sum_{h=1}^{J}\exp(\eta_{ih})},
-\qquad \beta_1 \equiv 0.
+\quad \beta_1 \equiv 0.
 \]
 
 Here, $p_{ij}$ denotes the conditional mean that Mullahy (2015) calls
@@ -89,7 +90,7 @@ Following the fractional-response approach of Papke and Wooldridge (1996)
 and its multivariate development in Mullahy (2015), we maximise
 \[
 Q(\theta) = \sum_{i=1}^{N} q_i(\theta),
-\qquad q_i(\theta) = w_i\sum_{j=1}^{J}y_{ij}\log p_{ij}(\theta).
+\quad q_i(\theta) = w_i\sum_{j=1}^{J}y_{ij}\log p_{ij}(\theta).
 \]
 
 The optional non-negative weights $w_i$ default to one; at least one must
@@ -113,12 +114,12 @@ joint objective using `maxLik::maxLik()`.
 ## Weighted scores, curvature, and robust standard errors
 
 The weights must enter both estimation and inference. To see how,
-write $t_i = \sum_j y_{ij}$. A share system has $t_i = 1$; retaining
-this total in the algebra also matches the implementation's treatment
-of small rounding differences. Differentiating the log mean gives
+write $t_i = \sum_j y_{ij}$. A share system has $t_i = 1$ after
+re-normalisation; retaining this total in the algebra also allows for
+numerical rounding. Differentiating the log mean gives
 \[
 \frac{\partial\log p_{ih}}{\partial\beta_j}
-= x_i\{\mathbb{I}(h=j)-p_{ij}\},\qquad j>1.
+= x_i\{\mathbb{I}(h=j)-p_{ij}\},\quad j>1.
 \]
 Consequently, the weighted score for outcome $j$ is
 \[
@@ -181,10 +182,38 @@ Ordinary multinomial-logit inverse-Hessian standard errors generally do
 not describe the variability of fractional shares. Robust standard errors
 can be smaller than those nominal standard errors. The sandwich estimator
 allows the conditional variance to differ from the nominal multinomial
-variance, but it cannot correct a misspecified mean function. The package
-treats observations as independent. It does not construct a complete
-survey-design variance from a vector of weights. The additional design
-information needed for that calculation is discussed below.
+variance, but it cannot correct a misspecified mean function. By default,
+the package treats observations as independent. One-way clustering is
+available as described below; neither observation weights nor that
+option alone specify a complete survey design.
+
+## Analytical covariance for clustered observations
+
+Supply `cluster` as a vector with one identifier per original observation.
+The estimator and its weighted Hessian are unchanged. Only the covariance
+calculation changes: the weighted full scores are first summed within
+each cluster. If $I_c$ is the set of observations in cluster $c$, define
+\[
+S_c=\sum_{i\in I_c}g_i,\quad
+B_{\mathrm{cl}}=\sum_cS_cS_c',\quad
+\widehat{\mathrm{Var}}_{\mathrm{cl}}(\hat\theta)
+=\hat H^{-1}B_{\mathrm{cl}}\hat H^{-1}.
+\]
+This is the unadjusted CR0 covariance. It allows arbitrary dependence
+within a cluster while treating different clusters as independent. It
+requires no bootstrap or coefficient simulation, and no finite-sample
+multiplier is applied. With a separate cluster for every observation,
+it reduces to HC0. As with HC0, rescaling all weights leaves the
+covariance unchanged.
+
+At least two clusters must contain observations with positive weights.
+Rows with missing identifiers are omitted jointly with incomplete
+response or covariate rows. The fit stores the retained identifiers in
+`cluster` and the number of positive-weight clusters in `n.clusters`.
+Wald tables continue to use normal z tests; no small-cluster correction
+is made. The [sandwich documentation](https://cran.r-project.org/web/packages/sandwich/refman/sandwich.html)
+describes the score-summing construction and distinguishes optional
+small-sample adjustments.
 
 # Partial effects
 
@@ -242,7 +271,7 @@ with equal weights, it represents the observed sample distribution.
 `marg.type = "atmean"`, the default, instead evaluates the effect at the
 weighted mean design profile:
 \[
-\bar x_w = \sum_i\alpha_i x_i,\qquad
+\bar x_w = \sum_i\alpha_i x_i,\quad
 \widehat{\mathrm{MEM}}_{jk}=m_{jk}(\bar x_w;\hat\theta).
 \]
 For a discrete effect, the selected column is
@@ -275,7 +304,7 @@ method would approximate its covariance by
 \[
 \mathrm{Var}\{a_k(\hat\theta)\mid x,w\}
 \approx D_k\,\widehat{\mathrm{Var}}(\hat\theta)\,D_k',
-\qquad D_k=\frac{\partial a_k(\theta)}{\partial\theta'}\bigg|_{\hat\theta}.
+\quad D_k=\frac{\partial a_k(\theta)}{\partial\theta'}\bigg|_{\hat\theta}.
 \]
 For average effects, the derivative is also a weighted average, with
 $m_{ik}$ collecting the effects across outcomes:
@@ -297,12 +326,21 @@ For effects at the mean, every draw uses the same weighted mean profile
 or the same explicit `at` values. The first outcome's coefficients remain
 zero in every draw.
 
+The coefficient covariance is the fitted HC0 or clustered CR0 matrix,
+as appropriate. All valid positive semidefinite matrices use their
+principal symmetric square root, obtained from the eigenvalue
+decomposition. This root is unchanged by eigenvector sign changes or a
+different basis within an equal-eigenvalue subspace. Using the same
+construction throughout also avoids switching methods when a covariance
+matrix is nearly singular. It does not guarantee bitwise equality between
+platforms with different floating-point calculations.
+
 The simulation covariance and standard errors are
 \[
-\bar a_k^{\mathrm{sim}}=\frac{1}{R}\sum_r a_k^{(r)},\qquad
+\bar a_k^{\mathrm{sim}}=\frac{1}{R}\sum_r a_k^{(r)},\quad
 C_k=\frac{1}{R-1}\sum_r
  (a_k^{(r)}-\bar a_k^{\mathrm{sim}})
- (a_k^{(r)}-\bar a_k^{\mathrm{sim}})',\qquad
+ (a_k^{(r)}-\bar a_k^{\mathrm{sim}})',\quad
 \mathrm{SE}_{jk}=\sqrt{(C_k)_{jj}}.
 \]
 The simulation draws have equal weight, so this is an ordinary,
@@ -343,7 +381,7 @@ effect depend on these supplied values.
 Let $v$ contain the supplied category values, in outcome order. The
 aggregate effect for covariate $k$ and its conditional variance are
 \[
-b_k = v'a_k(\hat\theta), \qquad \widehat{\mathrm{Var}}(b_k\mid x,w) = v'C_kv.
+b_k = v'a_k(\hat\theta), \quad \widehat{\mathrm{Var}}(b_k\mid x,w) = v'C_kv.
 \]
 `wtp()` uses the covariance block in `cov.list`, calculated from the same
 joint coefficient draws as the effect standard errors. It retains covariance
@@ -414,7 +452,7 @@ influence function $\psi_{\theta,i}$, a first-order expansion gives
 =\underbrace{\frac{w_i}{\mu_w}
   \{m_{ik}(\theta_0)-A_k\}}_{\text{sampling the covariate distribution}}
  +\underbrace{\mathcal{D}_k\psi_{\theta,i}}_{
-  \text{estimating the coefficients}},\qquad
+  \text{estimating the coefficients}},\quad
 \mathcal{D}_k=\frac{\mathbb{E}\{w_i\,\partial m_{ik}(\theta_0)/\partial\theta'\}}
  {\mu_w}.
 \]
@@ -447,10 +485,12 @@ Its variance calculations can combine contributions within primary
 sampling units, account for stratification, and apply a finite-population
 correction where appropriate.
 
-The current `fmlogit` covariance instead uses independent
-observation-level score outer products. It does not perform those survey
-design calculations, estimate additional uncertainty from constructed
-weights, or provide unconditional variance for population-average effects.
+By default, `fmlogit` uses independent observation-level score outer
+products; `cluster` instead uses outer products of cluster score sums.
+This option accounts for dependence within the supplied groups but does
+not implement survey stratification or finite-population corrections.
+Neither option estimates additional uncertainty from constructed
+weights or provides unconditional variance for population-average effects.
 The joint outcome covariance used by `wtp()` improves the aggregation of
 the implemented conditional uncertainty; it does not add these separate
 components.
@@ -459,8 +499,18 @@ components.
 
 * **Supply mutually exclusive and exhaustive shares on a zero-to-one scale.**
 A share based on a zero total is undefined. Rows with missing responses
-or covariates are removed together; `fit$row.no` records their original
-positions, and estimation weights follow the same rows.
+or covariates, and missing identifiers when `cluster` is supplied, are
+removed together; `fit$row.no` records their original positions. Weights
+and cluster identifiers follow the same rows. Row-total discrepancies up
+to `1e-6` are re-normalised to one, with a warning above `1e-8`; larger
+discrepancies and invalid shares are rejected. The same rule applies to
+direct calls to `initEst()`.
+
+* **Use the current argument names in older scripts.** Lowercase `x` is
+the regressor argument. Uppercase `X` remains a deprecated alias and
+issues a warning; supplying both is an error. New arguments follow `...`
+and must be named, so the existing positional order is preserved. The
+package's `NEWS.md` lists earlier argument and result-name changes.
 
 * **Check convergence information and investigate poorly scaled covariates**,
 redundant design columns, or weakly identified outcomes when estimation

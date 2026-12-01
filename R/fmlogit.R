@@ -8,7 +8,8 @@
 #' estimates generally differ in finite samples.
 #'
 #' @param y Numeric `N`-by-`J` matrix of observed shares, with `J >= 2`.
-#'   Each row must sum to one.
+#'   Each row must sum to one. Departures above `1e-6` give a warning.
+#'   All rows are re-normalised in any case for accuracy.
 #' @param x Numeric `N`-by-`K` *design matrix*, including a column of ones first.
 #'   The columns must follow the same order as in joint estimation.
 #' @param weights Optional vector of `N` non-negative observation weights.
@@ -56,9 +57,7 @@ initEst <- function(y, x, weights = NULL) {
   if (any(abs(x[, 1L] - 1) > 1e-12)) {
     stop("The first column of 'x' must contain ones for the intercept.")
   }
-  if (any(y < 0 | y > 1) || any(abs(rowSums(y) - 1) > 1e-8)) {
-    stop("'y' must contain shares in [0, 1], with rows summing to one.")
-  }
+  y <- normaliseShares(y)
 
   N <- nrow(y)
   J <- ncol(y)
@@ -119,12 +118,14 @@ initEst <- function(y, x, weights = NULL) {
 #' Estimates a multinomial-logit conditional-mean model for compositional
 #' outcomes by maximising the weighted multinomial *quasi*-log-likelihood.
 #' The first outcome is the reference category. Robust standard errors are
-#' computed using the full joint sandwich covariance matrix, with each
-#' observation contributing a separate score.
+#' computed using the full joint sandwich covariance matrix. Observations
+#' contribute separate scores by default; `cluster` groups their contributions.
 #'
-#' @param y Numeric `N`-by-`J` matrix or data frame of observed shares,
-#'   `J >= 2`. Values must lie in [0, 1] and rows must sum to one.
+#' @param y Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`.
 #'   The first column is automatically treated as the baseline.
+#'   Values must lie in [0, 1]. Each row must sum to one.
+#'   Departures above `1e-6` give a warning.
+#'   All rows are re-normalised in any case for accuracy.
 #' @param x `N`-row matrix or data frame of regressors. Numeric, factor, and
 #'   character columns are allowed in data frames. An intercept is added
 #'   automatically as the first column. Any supplied constant columns are
@@ -132,10 +133,16 @@ initEst <- function(y, x, weights = NULL) {
 #' @param weights Optional non-negative observation weights, length `N`. The
 #'   default is equal weights. These relative weights multiply the individual
 #'   quasi-log-likelihood contributions; rescaling them leaves estimates and
-#'   the HC0 covariance unchanged. They are inherited by mean profiles and
+#'   the robust covariance unchanged. They are inherited by mean profiles and
 #'   average partial effects.
 #'   The weights are normalised to mean one for numerical stability;
 #'   the object retains the original weights and quasi-log-likelihood scale.
+#' @param cluster Optional vector of cluster identifiers of length `N`. Clusters
+#'   are assumed independent, while observations within a cluster may be
+#'   dependent. At least two clusters must contain positive-weight observations.
+#'   The default, NULL, uses observation-level HC0 inference.
+#' @param X Deprecated alias for `x`, retained for older scripts. Supply only
+#'   one of `x` and `X`; using `X` gives a warning.
 #' @param beta0 Optional starting coefficients, length `(J-1)*K`, where `K` is
 #'   the number of columns in the *processed* design matrix including the
 #'   intercept. Coefficients are grouped by non-baseline outcome, with the
@@ -161,25 +168,78 @@ initEst <- function(y, x, weights = NULL) {
 #' choice of baseline.
 #' The objective is \eqn{\sum_i w_i \sum_j y_{ij} \log p_{ij}}{sum_i w_i sum_j y_ij log(p_ij)},
 #' as described by \insertCite{mullahy2015multivariate}{fmlogit}.
-#' The joint HC0 covariance places the sum of outer products of the weighted
+#' The default HC0 covariance places the sum of outer products of the weighted
 #' *full* scores between two copies of the inverse weighted negative Hessian.
 #' For unweighted scores \eqn{s_i}, this is
 #' \eqn{H^{-1}(\sum_i w_i^2 s_i s_i')H^{-1}}, where
 #' \eqn{H = -\sum_i w_i\partial s_i/\partial\theta'}.
 #' The squared weights arise because each score already contains its weight.
-#' This sandwich estimator treats observations as independent: weights alone
-#' do not account for survey clusters, strata, or finite-population corrections
-#' \insertCite{papke1996econometric}{fmlogit}.
-#' Rows with missing responses or covariates are removed before estimation;
-#' the corresponding weights are removed with them.
+#' With `cluster`, scores are first summed within each cluster:
+#' \eqn{S_c = \sum_{i\in c} w_i s_i}. The covariance then becomes
+#' \eqn{H^{-1}(\sum_c S_c S_c')H^{-1}}.
+#' This analytical CR0 calculation
+#' requires no bootstrap and applies no finite-sample multiplier. Singleton
+#' clusters reproduce HC0. Normal z tests are retained, so reliable inference
+#' requires enough independent clusters.
+#' These covariance estimates follow the robust fractional-regression approach
+#' of \insertCite{papke1996econometric}{fmlogit}; neither observation weights
+#' nor the one-way cluster option supply stratification or finite-population
+#' corrections for a complex survey design.
+#' Rows with missing responses, covariates, or cluster identifiers
+#' are removed before estimation; weights and cluster labels are removed with them.
+#'
+#' When observations are grouped into \eqn{G}{G} mutually independent clusters,
+#' cluster-robust covariance estimation allows for arbitrary heteroskedasticity
+#' and dependence within each cluster without explicitly modelling the dependence
+#' structure. Let \eqn{\ell_i(\theta)}{l_i(theta)} denote the individual
+#' (quasi-)log-likelihood contribution, \eqn{w_i}{w_i} the observation weight,
+#' and \eqn{\mathcal{C}_g}{C_g} the set of observations belonging to cluster
+#' \eqn{g}{g}. The cluster-level score vector and the negative Hessian of the
+#' weighted objective function, evaluated at \eqn{\hat{\theta}}{theta_hat}, are
+#' \eqn{
+#'   S_g(\hat{\theta}) = \sum_{i \in \mathcal{C}_g} w_i
+#'   \frac{\partial \ell_i(\hat{\theta})}{\partial \theta},
+#' }{
+#'   S_g(theta_hat) = sum_{i in C_g} w_i * d l_i(theta_hat) / d theta,
+#' }
+#' and
+#' \eqn{
+#'   H(\hat{\theta}) =
+#'   -\sum_{i=1}^{N} w_i
+#'   \frac{\partial^2 \ell_i(\hat{\theta})}{\partial \theta \partial \theta'}.
+#' }{
+#'   H(theta_hat) = -sum_{i=1}^{N} w_i * d^2 l_i(theta_hat) / (d theta d theta').
+#' }
+#' The cluster-robust sandwich covariance estimator is
+#' \eqn{
+#'   \widehat{\mathrm{Var}}_{\mathrm{CR0}}(\hat{\theta}) =
+#'   H(\hat{\theta})^{-1}
+#'   \left(\sum_{g=1}^{G} S_g(\hat{\theta}) S_g(\hat{\theta})'\right)
+#'   H(\hat{\theta})^{-1}.
+#' }{
+#'   Var_CR0(theta_hat) = H(theta_hat)^(-1) *
+#'   (sum_{g=1}^{G} S_g(theta_hat) S_g(theta_hat)') * H(theta_hat)^(-1).
+#' }
+#' Summing the scores within clusters before forming their outer products accounts
+#' for within-cluster score covariances. This estimator reduces to the
+#' heteroskedasticity-robust HC0 estimator when each observation constitutes a
+#' separate cluster. Under appropriate regularity conditions, it is consistent
+#' as the number of clusters tends to infinity, allowing for heterogeneous and
+#' growing cluster sizes (\insertCite{hansen2019asymptotic}{fmlogit}, Section 10;
+#' \insertCite{mackinnon2023cluster}{fmlogit}, Section 4.4, equation 29).
+#' No finite-sample correction is
+#' applied. Asymptotic Wald inference may be unreliable when the number of
+#' clusters is small or when a few clusters dominate the sample.
 #'
 #' @return An object of class `"fmlogit"`. `raw.estimates` contains the stacked
 #'   non-baseline coefficients; `estimates` contains their robust Wald tables.
 #'   `baseline` names the first outcome, and `likelihood` is the maximised
 #'   quasi-log-likelihood. `conv.code` and `convergence` describe optimisation.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
+#'   `cluster` contains the retained cluster labels, and `n.clusters` counts
+#'   clusters with positive weights; both are NULL without clustered inference.
 #'   `coefficient` is `J`-by-`K`, with an all-zero first row. `vcov.full` is
-#'   the complete `K(J-1)`-by-`K(J-1)` joint HC0 covariance matrix.
+#'   the complete `K(J-1)`-by-`K(J-1)` joint HC0 or cluster-robust CR0 covariance.
 #'   `vcov` is a legacy list of `J` diagonal blocks of `vcov.full`, with a zero
 #'   block for the normalised baseline (cross-category blocks are only in
 #'   `vcov.full`). `fitted.values` holds the `N`-by-`J` fitted shares.
@@ -189,8 +249,14 @@ initEst <- function(y, x, weights = NULL) {
 #'
 #' @export
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
-                    method = "BHHH", iterlim = 2000L,
+                    method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
                     reltol = 1e-8, print.level = 1L, ...) {
+  if (!missing(X)) {
+    if (!missing(x)) stop("Supply only one of 'x' and the deprecated 'X' argument.")
+    warning("'X' is deprecated; use 'x' instead.")
+    x <- X
+  }
+  if (missing(x)) stop("'x' must be supplied.")
   y <- as.matrix(y)
   if (!is.numeric(y) || ncol(y) < 2L || nrow(y) < 1L) {
     stop("'y' must have at least two numeric share columns and one row.")
@@ -214,20 +280,28 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
       any(!is.finite(weights)) || any(weights < 0)) {
     stop("'weights' must be a finite, non-negative numeric vector of length nrow(y).")
   }
+  if (!is.null(cluster) && (!is.atomic(cluster) || !is.null(dim(cluster)) || length(cluster) != N0)) {
+    stop("'cluster' must be a vector with one cluster identifier per row of 'y'.")
+  }
 
   keep.rows <- stats::complete.cases(y, x.data)
+  if (!is.null(cluster)) keep.rows <- keep.rows & !is.na(cluster)
   row.no <- which(keep.rows)
   if (!length(row.no)) stop("No complete observations remain.")
   y <- y[keep.rows, , drop = FALSE]
   x.data <- x.data[keep.rows, , drop = FALSE]
   weights <- weights[keep.rows]
   if (!any(weights > 0)) stop("All retained observation weights are zero.")
+  n.clusters <- NULL
+  if (!is.null(cluster)) {
+    cluster <- cluster[keep.rows]
+    n.clusters <- length(unique(cluster[weights > 0]))
+    if (n.clusters < 2L) stop("'cluster' must identify at least two clusters with positive weights.")
+  }
   weight.scale <- mean(weights)
   optim.weights <- weights / weight.scale
 
-  if (any(!is.finite(y)) || any(y < 0 | y > 1) || any(abs(rowSums(y) - 1) > 1e-8)) {
-    stop("'y' must contain finite shares in [0, 1], each row summing to one.")
-  }
+  y <- normaliseShares(y)
 
   # Construct a single design matrix for starting values and estimation.
   # The intercept occupies the first column.
@@ -321,7 +395,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     warning("The optimiser did not report ordinary convergence: ", opt$message)
   }
 
-  # Joint HC0: H^{-1} sum_i(w_i^2 s_i s_i') H^{-1}.
+  # Joint HC0: H^{-1} sum_i(w_i^2 s_i s_i') H^{-1}; sum scores for CR0 below.
   # H uses w_i once; scores already include w_i, so their products use w_i^2.
   # Using optim.weights gives the same covariance: the common scale cancels.
   bread <- -hessian(theta.hat)
@@ -333,6 +407,8 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   }
   bread.inv <- solve(bread)
   scores <- scoreObs(theta.hat)
+  # Cluster CR0 uses S_c = sum_{i in c} w_i s_i before forming outer products.
+  if (!is.null(cluster)) scores <- rowsum(scores, cluster, reorder = FALSE)
   vcov.full <- bread.inv %*% crossprod(scores) %*% bread.inv
   vcov.full <- (vcov.full + t(vcov.full))/2  # Remove asymmetry due to rounding.
   dimnames(vcov.full) <- list(param.names, param.names)
@@ -375,6 +451,8 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     y = y,
     x = x,
     weights = weights,
+    cluster = cluster,
+    n.clusters = n.clusters,
     row.no = row.no,
     coefficient = beta,
     vcov = vcov,

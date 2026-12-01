@@ -50,10 +50,13 @@ test_that("Weights remain aligned when incomplete observations are removed", {
   x <- s$x
   y[3L, 2L] <- NA_real_
   x[5L, 2L] <- NA_real_
+  cluster <- rep(letters[1:15], each = 20L)
+  cluster[7L] <- NA_character_
   weights <- seq_len(nrow(y))/nrow(y)
-  fit <- fmlogit(y, x, weights = weights, print.level = 0)
-  expect_equal(fit$row.no, setdiff(seq_len(nrow(y)), c(3L, 5L)))
+  fit <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+  expect_equal(fit$row.no, setdiff(seq_len(nrow(y)), c(3L, 5L, 7L)))
   expect_equal(fit$weights, weights[fit$row.no])
+  expect_equal(fit$cluster, cluster[fit$row.no])
 })
 
 test_that("Rank-deficient designs and invalid shares are rejected", {
@@ -62,12 +65,13 @@ test_that("Rank-deficient designs and invalid shares are rejected", {
   expect_error(fmlogit(s$y.multinom, x.bad, print.level = 0), "rank-deficient")
   y.bad <- s$y.multinom
   y.bad[1L, 1L] <- 2
-  expect_error(fmlogit(y.bad, s$x, print.level = 0), "finite shares")
+  expect_error(fmlogit(y.bad, s$x, print.level = 0), "greater than one")
 })
 
-test_that("The joint HC0 covariance matches a numerical Hessian", {
+test_that("Joint observation and cluster covariances match an independent Hessian", {
   s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
-  fit <- fmlogit(s$y.dirichlet, s$x, print.level = 0)
+  weights <- ifelse(s$x[, "x1"] > 0, 3, 1)
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0)
   x <- fit$x
   y <- fit$y
   weights <- fit$weights
@@ -91,6 +95,50 @@ test_that("The joint HC0 covariance matches a numerical Hessian", {
   bread.inv <- solve(bread.num)
   vcov.num <- bread.inv %*% crossprod(scores) %*% bread.inv
   expect_equal(unname(fit$vcov.full), unname(vcov.num), tolerance = 1e-4)
+
+  # Cluster membership changes inference, but not the coefficient estimates.
+  cluster <- rep(seq_len(30L), each = 10L)
+  grouped <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+  expect_equal(grouped$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
+  cluster.scores <- rowsum(scores, cluster)
+  vcov.num <- bread.inv %*% crossprod(cluster.scores) %*% bread.inv
+  expect_equal(unname(stats::vcov(grouped)), unname(vcov.num), tolerance = 1e-4)
+
+  # A separate cluster for every observation recovers the uncorrected HC0 result.
+  singleton <- fmlogit(y, x, weights = weights, cluster = seq_len(nrow(y)), print.level = 0)
+  expect_equal(stats::vcov(singleton), stats::vcov(fit), tolerance = 1e-8)
+})
+
+test_that("Cluster inference needs at least two positive-weight groups", {
+  s <- simulatedShares(N = 100L, J = 3, K = 3)
+  expect_error(fmlogit(s$y.dirichlet, s$x, cluster = 1:2, print.level = 0), "cluster")
+  cluster <- c("zero weight", rep("positive weight", 99L))
+  weights <- c(0, rep(1, 99L))
+  expect_error(fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster,
+                       print.level = 0), "cluster")
+})
+
+test_that("Small share-rounding errors are renormalised with a warning", {
+  s <- simulatedShares(N = 100L, J = 3, K = 3)
+  y <- s$y.dirichlet
+
+  y[1L, ] <- y[1L, ]*(1 + 1e-3)
+  expected <- y/rowSums(y)
+  expect_warning(fit <- fmlogit(y, s$x, print.level = 0), "normalis")
+  expect_equal(fit$y, expected, tolerance = 1e-15)
+  expect_warning(theta.init <- initEst(y, s$x), "normalis")
+  expect_equal(theta.init, initEst(expected, s$x), tolerance = 1e-10)
+
+  y[1L, ] <- 0
+  expect_error(fmlogit(y, s$x, print.level = 0), "all zero prob")
+})
+
+test_that("The former X argument remains available with a deprecation warning", {
+  s <- simulatedShares(N = 100L, J = 3, K = 3)
+  fit <- fmlogit(s$y.dirichlet, x = s$x, print.level = 0)
+  expect_warning(old <- fmlogit(s$y.dirichlet, X = s$x, print.level = 0), "[Dd]eprecat")
+  expect_equal(old$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
+  expect_error(fmlogit(s$y.dirichlet, x = s$x, X = s$x, print.level = 0), "both|only one")
 })
 
 test_that("Fitted shares and response residuals are consistent", {
