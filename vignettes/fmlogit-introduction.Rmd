@@ -24,7 +24,6 @@ vignette: >
 **Package version:** `r read.dcf("../DESCRIPTION", fields = "Version")[1L]`.
 **Source:** [Fifis/fmlogit](https://github.com/Fifis/fmlogit).
 **Maintainer:** [Andreï V. Kostyrka](mailto:andrei.kostyrka@gmail.com).
-The function help pages describe the arguments and give simple examples.
 
 # Motivation
 
@@ -522,8 +521,8 @@ effects over meaningful profiles with support in the data.
 research design and identifying assumptions are needed for that purpose.
 Ordinary likelihood-ratio inference should not be applied automatically
 to a quasi-likelihood. Alternative links, two-part participation models,
-and the specification tests reviewed by Ramalho, Ramalho, and Murteira
-(2011) are not implemented here.
+and the specification tests reviewed by Ramalho, Ramalho, and Murteira (2011)
+are not implemented here.
 
 # References
 
@@ -545,6 +544,12 @@ and the specification tests reviewed by Ramalho, Ramalho, and Murteira
   using fractional logit methodology. In H. S. Mahmassani (Ed.),
   *Transportation and Traffic Theory: Flow, Dynamics, and Human Interaction*,
   507--524. Elsevier.
+- MacKinnon, J. G., Nielsen, M. Ø., & Webb, M. D. (2023). [Cluster-robust
+  inference: A guide to empirical practice](https://doi.org/10.1016/j.jeconom.2022.04.001).
+  *Journal of Econometrics*, 232(2), 272--299.
+- Hansen, B. E., & Lee, S. (2019). [Asymptotic theory for clustered
+  samples](https://doi.org/10.1016/j.jeconom.2019.02.001).
+  *Journal of Econometrics*, 210(2), 268--290.
 - StataCorp. [margins: Marginal means, predictive margins, and marginal
   effects](https://www.stata.com/manuals/rmargins.pdf).
   *Stata Base Reference Manual*, options, methods and formulae.

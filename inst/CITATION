@@ -1,9 +1,27 @@
 citHeader("To cite fmlogit in publications, please use:")
 
-@Manual{kostyrka2026fmlogit,
-  title = {fmlogit: Fractional Multinomial Logit using QMLE},
-  author = {Kostyrka, Andreï Victorovitch and Ji, James Xinde},
-  year = {2026},
-  note = {R package version 3.0},
-  url = {https://github.com/Fifis/fmlogit},
-}
+bibentry(
+  bibtype = "Manual",
+  key = "kostyrka2026fmlogit",
+  title = "{fmlogit}: Fractional Multinomial Logit using QMLE",
+  author = c(person(given = c("Andreï", "Victorovitch"), family = "Kostyrka", role = c("aut", "cre"), email = "andrei.kostyrka@gmail.com"),
+             person(given = c("James", "Xinde"), family = "Ji", role = "aut", email = "xji1@ufl.edu")),
+  year = "2026",
+  note = "R package version 3.0.0",
+  organization = "Statec (Institut national de la statistique et des études économiques du Grand-Duché de Luxembourg)",
+  textVersion = "Kostyrka, A. V., & Ji, J. X. (2026). fmlogit: Fractional Multinomial Logit using QMLE. R package version 3.0.0. https://github.com/Fifis/fmlogit",
+  url = "https://github.com/Fifis/fmlogit"
+)
+
+bibentry(
+  bibtype = "Misc",
+  key = "ji2026fractional",
+  title = "Fractional multinomial logit: model and interpretation",
+  author = c(person(given = c("James", "Xinde"), family = "Ji", role = "aut", email = "xji1@ufl.edu"),
+             person(given = c("Andreï", "Victorovitch"), family = "Kostyrka", role = c("aut", "cre"), email = "andrei.kostyrka@gmail.com")),
+  year = "2026",
+  organization = "Statec (Institut national de la statistique et des études économiques du Grand-Duché de Luxembourg)",
+  note = "Vignette for the R package fmlogit 3.0.0.",
+  textVersion = "Ji, J. X., & Kostyrka, A. V. (2026). Fractional multinomial logit: model and interpretation. Vignette for the R package fmlogit 3.0.0.",
+  url = "https://github.com/Fifis/fmlogit/tree/master/vignettes"
+)
