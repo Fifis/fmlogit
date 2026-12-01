@@ -8,7 +8,8 @@ initEst(y, x, weights = NULL)
 }
 \arguments{
 \item{y}{Numeric `N`-by-`J` matrix of observed shares, with `J >= 2`.
-Each row must sum to one.}
+Each row must sum to one. Departures above `1e-6` give a warning.
+All rows are re-normalised in any case for accuracy.}
 
 \item{x}{Numeric `N`-by-`K` *design matrix*, including a column of ones first.
 The columns must follow the same order as in joint estimation.}

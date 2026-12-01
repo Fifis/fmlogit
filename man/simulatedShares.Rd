@@ -94,7 +94,7 @@ logit transformation:
 }
 The probabilities are computed using a numerically stable
 softmax transformation. Consequently, all conditional means
-lie in \eqn{(0,1)} and sum to one for each observation,
+lie in (0, 1) and sum to one for each observation,
 up to floating-point precision.
 
 Two sets of observed shares are generated conditional on the
@@ -104,15 +104,15 @@ same covariates, coefficient matrix, and expected shares:
   \item{Dirichlet shares (\code{y.dirichlet}):}{
     Each observation is drawn from a Dirichlet distribution
     with parameter vector
-    \eqn{(\phi p_{i1},\ldots,\phi p_{iJ})},
-    where \eqn{\phi} is \code{concentration}.
+    \eqn{(\phi p_{i1},\ldots,\phi p_{iJ})}{(phi p_i1, ..., phi p_iJ)},
+    where \eqn{\phi}{phi} is \code{concentration}.
     The resulting shares are continuously distributed and
     strictly between zero and one in exact arithmetic.
   }
   \item{Multinomial shares (\code{y.multinom}):}{
     For each observation, a multinomial count vector is drawn
     with \code{trials} trials and category probabilities
-    \eqn{(p_{i1},\ldots,p_{iJ})}.
+    \eqn{(p_{i1},\ldots,p_{iJ})}{(p_i1, ..., p_iJ)}.
     Dividing the counts by the number of trials gives
     fractional shares that may take boundary values
     of exactly zero or one.

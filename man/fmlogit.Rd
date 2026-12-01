@@ -11,15 +11,19 @@ fmlogit(
   beta0 = NULL,
   method = "BHHH",
   iterlim = 2000L,
+  cluster = NULL,
+  X = NULL,
   reltol = 1e-08,
   print.level = 1L,
   ...
 )
 }
 \arguments{
-\item{y}{Numeric `N`-by-`J` matrix or data frame of observed shares,
-`J >= 2`. Values must lie in [0, 1] and rows must sum to one.
-The first column is automatically treated as the baseline.}
+\item{y}{Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`.
+The first column is automatically treated as the baseline.
+Values must lie in [0, 1]. Each row must sum to one.
+Departures above `1e-6` give a warning.
+All rows are re-normalised in any case for accuracy.}
 
 \item{x}{`N`-row matrix or data frame of regressors. Numeric, factor, and
 character columns are allowed in data frames. An intercept is added
@@ -29,7 +33,7 @@ removed before creating the design matrix. No variable selection is made.}
 \item{weights}{Optional non-negative observation weights, length `N`. The
 default is equal weights. These relative weights multiply the individual
 quasi-log-likelihood contributions; rescaling them leaves estimates and
-the HC0 covariance unchanged. They are inherited by mean profiles and
+the robust covariance unchanged. They are inherited by mean profiles and
 average partial effects.
 The weights are normalised to mean one for numerical stability;
 the object retains the original weights and quasi-log-likelihood scale.}
@@ -46,6 +50,14 @@ if estimation is slow.}
 
 \item{iterlim}{Positive iteration limit passed to `maxLik()`.}
 
+\item{cluster}{Optional vector of cluster identifiers of length `N`. Clusters
+are assumed independent, while observations within a cluster may be
+dependent. At least two clusters must contain positive-weight observations.
+The default, NULL, uses observation-level HC0 inference.}
+
+\item{X}{Deprecated alias for `x`, retained for older scripts. Supply only
+one of `x` and `X`; using `X` gives a warning.}
+
 \item{reltol}{Positive relative convergence tolerance passed to `maxLik()`.}
 
 \item{print.level}{Optimiser verbosity; default 1 (short output).}
@@ -58,8 +70,10 @@ An object of class `"fmlogit"`. `raw.estimates` contains the stacked
   `baseline` names the first outcome, and `likelihood` is the maximised
   quasi-log-likelihood. `conv.code` and `convergence` describe optimisation.
   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
+  `cluster` contains the retained cluster labels, and `n.clusters` counts
+  clusters with positive weights; both are NULL without clustered inference.
   `coefficient` is `J`-by-`K`, with an all-zero first row. `vcov.full` is
-  the complete `K(J-1)`-by-`K(J-1)` joint HC0 covariance matrix.
+  the complete `K(J-1)`-by-`K(J-1)` joint HC0 or cluster-robust CR0 covariance.
   `vcov` is a legacy list of `J` diagonal blocks of `vcov.full`, with a zero
   block for the normalised baseline (cross-category blocks are only in
   `vcov.full`). `fitted.values` holds the `N`-by-`J` fitted shares.
@@ -68,8 +82,8 @@ An object of class `"fmlogit"`. `raw.estimates` contains the stacked
 Estimates a multinomial-logit conditional-mean model for compositional
 outcomes by maximising the weighted multinomial *quasi*-log-likelihood.
 The first outcome is the reference category. Robust standard errors are
-computed using the full joint sandwich covariance matrix, with each
-observation contributing a separate score.
+computed using the full joint sandwich covariance matrix. Observations
+contribute separate scores by default; `cluster` groups their contributions.
 }
 \details{
 For the first, reference category, \eqn{\beta_1 = 0}{beta_1 = 0}.
@@ -83,17 +97,68 @@ outcome instead; fitted shares and partial effects are invariant to the
 choice of baseline.
 The objective is \eqn{\sum_i w_i \sum_j y_{ij} \log p_{ij}}{sum_i w_i sum_j y_ij log(p_ij)},
 as described by \insertCite{mullahy2015multivariate}{fmlogit}.
-The joint HC0 covariance places the sum of outer products of the weighted
+The default HC0 covariance places the sum of outer products of the weighted
 *full* scores between two copies of the inverse weighted negative Hessian.
 For unweighted scores \eqn{s_i}, this is
 \eqn{H^{-1}(\sum_i w_i^2 s_i s_i')H^{-1}}, where
 \eqn{H = -\sum_i w_i\partial s_i/\partial\theta'}.
 The squared weights arise because each score already contains its weight.
-This sandwich estimator treats observations as independent: weights alone
-do not account for survey clusters, strata, or finite-population corrections
-\insertCite{papke1996econometric}{fmlogit}.
-Rows with missing responses or covariates are removed before estimation;
-the corresponding weights are removed with them.
+With `cluster`, scores are first summed within each cluster:
+\eqn{S_c = \sum_{i\in c} w_i s_i}. The covariance then becomes
+\eqn{H^{-1}(\sum_c S_c S_c')H^{-1}}.
+This analytical CR0 calculation
+requires no bootstrap and applies no finite-sample multiplier. Singleton
+clusters reproduce HC0. Normal z tests are retained, so reliable inference
+requires enough independent clusters.
+These covariance estimates follow the robust fractional-regression approach
+of \insertCite{papke1996econometric}{fmlogit}; neither observation weights
+nor the one-way cluster option supply stratification or finite-population
+corrections for a complex survey design.
+Rows with missing responses, covariates, or cluster identifiers
+are removed before estimation; weights and cluster labels are removed with them.
+
+When observations are grouped into \eqn{G}{G} mutually independent clusters,
+cluster-robust covariance estimation allows for arbitrary heteroskedasticity
+and dependence within each cluster without explicitly modelling the dependence
+structure. Let \eqn{\ell_i(\theta)}{l_i(theta)} denote the individual
+(quasi-)log-likelihood contribution, \eqn{w_i}{w_i} the observation weight,
+and \eqn{\mathcal{C}_g}{C_g} the set of observations belonging to cluster
+\eqn{g}{g}. The cluster-level score vector and the negative Hessian of the
+weighted objective function, evaluated at \eqn{\hat{\theta}}{theta_hat}, are
+\eqn{
+  S_g(\hat{\theta}) = \sum_{i \in \mathcal{C}_g} w_i
+  \frac{\partial \ell_i(\hat{\theta})}{\partial \theta},
+}{
+  S_g(theta_hat) = sum_{i in C_g} w_i * d l_i(theta_hat) / d theta,
+}
+and
+\eqn{
+  H(\hat{\theta}) =
+  -\sum_{i=1}^{N} w_i
+  \frac{\partial^2 \ell_i(\hat{\theta})}{\partial \theta \partial \theta'}.
+}{
+  H(theta_hat) = -sum_{i=1}^{N} w_i * d^2 l_i(theta_hat) / (d theta d theta').
+}
+The cluster-robust sandwich covariance estimator is
+\eqn{
+  \widehat{\mathrm{Var}}_{\mathrm{CR0}}(\hat{\theta}) =
+  H(\hat{\theta})^{-1}
+  \left(\sum_{g=1}^{G} S_g(\hat{\theta}) S_g(\hat{\theta})'\right)
+  H(\hat{\theta})^{-1}.
+}{
+  Var_CR0(theta_hat) = H(theta_hat)^(-1) *
+  (sum_{g=1}^{G} S_g(theta_hat) S_g(theta_hat)') * H(theta_hat)^(-1).
+}
+Summing the scores within clusters before forming their outer products accounts
+for within-cluster score covariances. This estimator reduces to the
+heteroskedasticity-robust HC0 estimator when each observation constitutes a
+separate cluster. Under appropriate regularity conditions, it is consistent
+as the number of clusters tends to infinity, allowing for heterogeneous and
+growing cluster sizes (\insertCite{hansen2019asymptotic}{fmlogit}, Section 10;
+\insertCite{mackinnon2023cluster}{fmlogit}, Section 4.4, equation 29).
+No finite-sample correction is
+applied. Asymptotic Wald inference may be unreliable when the number of
+clusters is small or when a few clusters dominate the sample.
 }
 \references{
 \insertAllCited{}

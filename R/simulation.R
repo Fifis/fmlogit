@@ -186,13 +186,13 @@ simulatedShares <- function(N = 500L, J = 3L, K = 5L,
   # Design matrix: intercept FIRST
   x <- matrix(1, nrow = N, ncol = K)
 
-  if (K > 1L) x[, -1L] <- matrix(rnorm(N * (K - 1L)), nrow = N)
+  if (K > 1L) x[, -1L] <- matrix(stats::rnorm(N * (K - 1L)), nrow = N)
 
   colnames(x) <- c("(Intercept)", if (K > 1L) paste0("x", seq_len(K - 1L)))
 
   # True coefficients: J x K; the first alternative is the baseline
   beta <- matrix(0, nrow = J, ncol = K)
-  beta[-1L, ] <- matrix(runif((J-1L)*K, min=-1, max=1), nrow = J-1L, ncol = K)
+  beta[-1L, ] <- matrix(stats::runif((J-1L)*K, min=-1, max=1), nrow = J-1L, ncol = K)
   rownames(beta) <- paste0("share", seq_len(J))
   colnames(beta) <- colnames(x)
 
@@ -204,7 +204,7 @@ simulatedShares <- function(N = 500L, J = 3L, K = 5L,
   colnames(p) <- rownames(beta)
 
   # Dirichlet DGP
-  gamma.draws <- matrix(rgamma(N*J, shape = concentration * as.vector(p)), nrow = N, ncol = J)
+  gamma.draws <- matrix(stats::rgamma(N*J, shape = concentration * as.vector(p)), nrow = N, ncol = J)
   gamma.totals <- rowSums(gamma.draws)
 
   if (any(!is.finite(gamma.totals)) || any(gamma.totals <= 0))
@@ -214,7 +214,7 @@ simulatedShares <- function(N = 500L, J = 3L, K = 5L,
 
   # Multinomial DGP, allowing exact zeros and ones
   y.multinom <- t(vapply(seq_len(N), function(i) {
-      as.vector(rmultinom(1L, size = trials, prob = p[i, ])) / trials
+      as.vector(stats::rmultinom(1L, size = trials, prob = p[i, ])) / trials
     }, numeric(J)))
 
   colnames(y.dirichlet) <- colnames(y.multinom) <- rownames(beta)

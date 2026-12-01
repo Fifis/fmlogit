@@ -84,8 +84,8 @@ the baseline outcome: its share can change even though its coefficients
 are zero.
 
 Standard errors are shown only when available in the input object.
-Coefficient SEs use the full joint HC0 covariance; partial-effect SEs use
-Krinsky-Robb simulation.
+Coefficient SEs use the full joint HC0 or cluster-robust covariance;
+partial-effect SEs use Krinsky-Robb simulation with that covariance.
 Aggregate SEs use the joint covariance of outcome effects from those draws.
 The significance symbols follow the stored two-sided normal p-values.
 Fitted-model summaries report the maximised quasi-log-likelihood, rather

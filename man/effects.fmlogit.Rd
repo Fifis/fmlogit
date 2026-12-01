@@ -12,6 +12,7 @@
   varlist = NULL,
   at = NULL,
   R = 1000,
+  seed = 1,
   ...
 )
 }
@@ -37,6 +38,12 @@ Available only with \code{marg.type = "atmean"}.}
 
 \item{R}{Number of joint coefficient draws for Krinsky-Robb standard errors;
 an integer of at least two when \code{se = TRUE}. Defaults to 1000.}
+
+\item{seed}{Integer seed for the Krinsky--Robb simulation.
+Ignored when \code{se = FALSE}. Defaults to 1.
+Use \code{NULL} to use the current RNG state without
+resetting it. If a seed is supplied, the caller's RNG
+state is restored after the simulation.}
 
 \item{...}{Unused additional arguments.}
 }
@@ -92,13 +99,19 @@ effect using the same design values and observation weights. The ordinary,
 unweighted sample covariance across draws estimates the uncertainty in the
 effects; simulation draws do not carry survey weights. This uses
 \code{object$vcov.full}, including covariance between outcomes and covariates,
-and treats the observed design and weights as fixed. This measures
+and inherits cluster-robust coefficient uncertainty when requested in the fit.
+The observed design and weights are treated as fixed. This measures
 uncertainty arising from coefficient estimation, rather than the weighted
 dispersion of individual effects. It does not include uncertainty in the
-covariate distribution or account for survey
-clusters, strata, or finite-population corrections. Use \code{set.seed()}
-for reproducible simulations. The reported z statistics and two-sided
-p-values use a normal approximation.
+covariate distribution, survey stratification, or finite-population corrections.
+Draws use a symmetric covariance square root, avoiding arbitrary eigenvector
+signs for both positive definite and singular covariance matrices.
+Simulations are reproducible by default using \code{seed = 1}.
+Supplying an integer seed preserves the caller's RNG
+state. Use \code{seed = NULL} to control reproducibility externally via
+\code{set.seed()}. Small platform-dependent floating-point differences may
+remain. The reported z statistics and two-sided p-values use a normal
+approximation.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))

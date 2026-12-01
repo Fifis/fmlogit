@@ -50,10 +50,25 @@
 #' Another valid application divides a fixed quantity among uses with constant
 #' marginal WTP per unit. Under an additive monetary valuation, the same
 #' calculation gives the change in WTP per unit of that quantity. The valuation
-#' assumptions must be justified in the application. The function takes these
-#' valuations as inputs; it does not infer them from price coefficients or
-#' calculate the consumer-surplus measures of a utility-based choice model.
-#' See Train (2009), Chapter 3, for those distinct calculations.
+#' assumptions must be justified in the application.
+#' The function takes these valuations as inputs rather than estimating
+#' them from a model of utility-maximising behaviour.
+#' In conventional discrete choice models, willingness to pay for an
+#' attribute is derived from the marginal rate of substitution between
+#' that attribute and money, typically expressed as a ratio of estimated
+#' utility coefficients
+#' (see \insertCite{train2009discrete}{fmlogit}, Section 3.1, p. 39).
+#' Changes in consumer surplus under the logit assumptions are instead
+#' obtained from differences in log-sums of exponentiated representative
+#' utilities, divided by the marginal utility of income
+#' (ibid., Section 3.5, pp. 55--57, equation 3.10).
+#' Neither calculation is performed by \code{wtp()}
+#' If the response categories are ranges rather than exact amounts,
+#' assigning representative values gives an approximation to mean WTP.
+#' This differs from contingent valuation methods that estimate the
+#' parameters of an underlying continuous WTP distribution from
+#' responses establishing monetary bounds
+#' (ibid., Section 7.5, pp. 164--166).
 #' }
 #'
 #' \subsection{Another interpretation: expenditure per trip}{
@@ -114,15 +129,13 @@
 #'
 #' If the input object has no standard errors, only aggregate point effects are returned.
 #' }
+#'
 #' @seealso \code{\link{effects.fmlogit}}, \code{\link{plot.fmlogit}},
 #'   \code{\link{summary.fmlogit}}.
-#' @references
-#' The original implementation and three-choice illustration:
-#' \url{https://github.com/f1kidd/fmlogit/blob/master/R/wtp.R}.
 #'
-#' Train, K. E. (2009). \emph{Discrete Choice Methods with Simulation},
-#' second edition, Chapter 3. Cambridge University Press.
-#' \url{https://eml.berkeley.edu/books/choice2.html}.
+#' @references
+#' \insertAllCited{}
+#'
 #' @examples
 #' # Artificial district shares choosing annual WTP amounts of GBP100, 200, 300.
 #' x <- data.frame(information = seq(0, 1, length.out = 40))

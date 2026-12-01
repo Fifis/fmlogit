@@ -465,9 +465,9 @@ undefined; decisions about excluding those observations affect the
 population to which results apply. Ye and Pendyala’s time-use application
 and Mullahy’s portfolio example illustrate why defining the total and the
 categories matters.
-Small row-total discrepancies up to `1e-6` are re-normalised to one;
-discrepancies above `1e-8` produce a warning. Larger discrepancies and
-invalid share values are rejected. `initEst()` follows the same rule.
+All row-total discrepancies are re-normalised to one;
+discrepancies above `1e-6` produce a warning.
+Invalid share values are rejected. `initEst()` follows the same rule.
 
 **Check the estimation sample and design.** Rows with missing responses
 or covariates, and missing identifiers when `cluster` is supplied, are
