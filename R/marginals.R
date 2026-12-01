@@ -20,6 +20,11 @@
 #'   Available only with \code{marg.type = "atmean"}.
 #' @param R Number of joint coefficient draws for Krinsky-Robb standard errors;
 #'   an integer of at least two when \code{se = TRUE}. Defaults to 1000.
+#' @param seed Integer seed for the Krinsky--Robb simulation.
+#'   Ignored when \code{se = FALSE}. Defaults to 1.
+#'   Use \code{NULL} to use the current RNG state without
+#'   resetting it. If a seed is supplied, the caller's RNG
+#'   state is restored after the simulation.
 #' @param ... Unused additional arguments.
 #'
 #' @details
@@ -51,13 +56,19 @@
 #' unweighted sample covariance across draws estimates the uncertainty in the
 #' effects; simulation draws do not carry survey weights. This uses
 #' \code{object$vcov.full}, including covariance between outcomes and covariates,
-#' and treats the observed design and weights as fixed. This measures
+#' and inherits cluster-robust coefficient uncertainty when requested in the fit.
+#' The observed design and weights are treated as fixed. This measures
 #' uncertainty arising from coefficient estimation, rather than the weighted
 #' dispersion of individual effects. It does not include uncertainty in the
-#' covariate distribution or account for survey
-#' clusters, strata, or finite-population corrections. Use \code{set.seed()}
-#' for reproducible simulations. The reported z statistics and two-sided
-#' p-values use a normal approximation.
+#' covariate distribution, survey stratification, or finite-population corrections.
+#' Draws use a symmetric covariance square root, avoiding arbitrary eigenvector
+#' signs for both positive definite and singular covariance matrices.
+#' Simulations are reproducible by default using \code{seed = 1}.
+#' Supplying an integer seed preserves the caller's RNG
+#' state. Use \code{seed = NULL} to control reproducibility externally via
+#' \code{set.seed()}. Small platform-dependent floating-point differences may
+#' remain. The reported z statistics and two-sided p-values use a normal
+#' approximation.
 #'
 #' @return An object of class \code{"fmlogit.margins"} with:
 #' \describe{
@@ -88,7 +99,7 @@
 #' @exportS3Method NULL
 effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
                             marg.type = "atmean", se = FALSE,
-                            varlist = NULL, at = NULL, R = 1000, ...) {
+                            varlist = NULL, at = NULL, R = 1000, seed = 1, ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
   effect <- match.arg(effect)
   marg.type <- match.arg(marg.type, c("atmean", "aveacr"))
@@ -98,6 +109,10 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   if (se && (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
              R < 2 || R != floor(R) || R > .Machine$integer.max)) {
     stop("'R' must be an integer of at least two when 'se = TRUE'.")
+  }
+  if (se && !is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+       seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
+    stop("'seed' must be an integer or NULL.")
   }
 
   # Match fmlogit(): x is N x K with the intercept first; y is N x J.
@@ -191,21 +206,35 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
         !isSymmetric(vcov.full, tol = 1e-8)) {
       stop("'object$vcov.full' must be a finite, symmetric d-by-d joint covariance matrix.")
     }
-    # An eigenvalue decomposition also permits singular HC0 covariance matrices.
-    # Set negative eigenvalues to zero only when they are small enough to reflect rounding.
     vcov.full <- (vcov.full + t(vcov.full))/2
     eigen.vcov <- eigen(vcov.full, symmetric = TRUE)
     tol <- 1e-8*max(abs(eigen.vcov$values))
     if (any(eigen.vcov$values < -tol)) {
       stop("The joint covariance matrix must be positive semidefinite.")
     }
+    # Q sqrt(lambda) Q' is unaffected by eigenvector signs and also permits singularity.
+    # Set negative eigenvalues to zero only when they are small enough to reflect rounding.
     root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
+    root <- tcrossprod(root, eigen.vcov$vectors)
 
     # Simulation-based Krinsky-Robb inference:
-    # theta^(r) = theta.hat + root z^(r), z^(r) ~ N(0, I_d).
-    # Joint draws retain covariance between all coefficients and keep beta_1 = 0.
-    theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root),
-                         2L, theta.hat, FUN = "+")
+    # theta^(r) = theta.hat + root z^(r), z^(r) ~ N(0, I_d)
+    # Joint draws retain covariance between all coefficients and keep beta_1 = 0
+    if (!is.null(seed)) {
+      # Preserve the caller's random-number generator state
+      has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      on.exit({
+        if (has.seed) {
+          assign(".Random.seed", old.seed, envir = .GlobalEnv)
+        } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+          rm(".Random.seed", envir = .GlobalEnv)
+        }
+      }, add = TRUE)
+      set.seed(seed)
+    }
+    theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root), 2L, theta.hat, FUN = "+")
+
     marg.draws <- matrix(NA_real_, nrow = R, ncol = length(outlist$effects))
     for (r in seq_len(R)) {
       marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects

@@ -116,7 +116,6 @@ test_that("Baseline effect uncertainty includes covariance between outcome slope
     object$vcov.full[slopes, slopes] <- sigma^2*matrix(c(1, rho, rho, 1), nrow = 2L)
     expected <- sigma*p.at[1L]*sqrt(p.at[2L]^2 + p.at[3L]^2 + 2*rho*p.at[2L]*p.at[3L])
 
-    set.seed(123)
     result <- effects.fmlogit(object, varlist = "income", at = c(0, 0), se = TRUE, R = 1000L)
     # Allow Monte Carlo error, while checking independent and correlated slopes.
     expect_lt(abs(result$se[1L, 1L]/expected - 1), 0.1)
@@ -150,10 +149,34 @@ test_that("Krinsky-Robb standard errors agree with the delta method", {
 
       # Delta-method variance: gradient %*% vcov(theta) %*% t(gradient).
       expected <- sqrt(diag(gradient %*% object$vcov.full %*% t(gradient)))
-      set.seed(123)
+
       result <- effects.fmlogit(object, effect = effect, marg.type = marg.type,
                                 varlist = "income", at = at, se = TRUE, R = 1000L)
       expect_lt(max(abs(as.numeric(result$se)/expected - 1)), 0.1)
     }
   }
+})
+
+test_that("Krinsky-Robb simulations are reproducible", {
+  object <- simulatedMargins(N = 300L, seed = 1)
+  a <- effects.fmlogit(object, se = TRUE, R = 10)
+  b <- effects.fmlogit(object, se = TRUE, R = 10)
+  expect_identical(a, b)
+
+  # The global RNG state must be restored
+  set.seed(123)
+  old.seed <- .Random.seed
+  invisible(effects.fmlogit(object, se = TRUE))
+  expect_identical(.Random.seed, old.seed)
+
+  a <- effects.fmlogit(object, se = TRUE, seed = 1, R = 10)
+  b <- effects.fmlogit(object, se = TRUE, seed = 2, R = 10)
+  expect_identical(a$effects, b$effects)
+  expect_false(identical(a$se, b$se))
+
+  set.seed(123)
+  a <- effects.fmlogit(object, se = TRUE, seed = NULL, R = 10)
+  set.seed(123)
+  b <- effects.fmlogit(object, se = TRUE, seed = NULL, R = 10)
+  expect_identical(a, b)
 })
