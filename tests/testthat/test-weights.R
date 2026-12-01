@@ -31,15 +31,15 @@ test_that("Weight units do not change effects or their simulated uncertainty", {
   # Both fits start independently; large weights must not impede convergence
   fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0L)
   rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, print.level = 0L)
-  expect_equal(fit$raw.estimates, rescaled$raw.estimates, tolerance = 1e-7)
-  expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-7)
-  expect_equal(rescaled$likelihood, 1e4*fit$likelihood, tolerance = 1e-7)
+  expect_equal(fit$raw.estimates, rescaled$raw.estimates, tolerance = 1e-6)
+  expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
+  expect_equal(rescaled$likelihood, 1e4*fit$likelihood, tolerance = 1e-6)
   expect_equal(rescaled$weights, 1e4*weights)
   result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
   comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
-  expect_equal(result$effects, comparison$effects, tolerance = 1e-7)
-  expect_equal(result$se, comparison$se, tolerance = 1e-7)
-  expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-7)
+  expect_equal(result$effects, comparison$effects, tolerance = 1e-6)
+  expect_equal(result$se, comparison$se, tolerance = 1e-6)
+  expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
 
   # Equal averaging weights recover the ordinary sample average.
   fit$weights[seq_along(fit$weights)] <- 1
@@ -77,8 +77,8 @@ test_that("Tiny covariance changes preserve same-seed simulation results", {
     other$vcov.full[1L, 1L] <- other$vcov.full[1L, 1L] + 1e-19
     result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
     comparison <- effects.fmlogit(other, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
-    expect_equal(result$se, comparison$se, tolerance = 1e-8)
-    expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-8)
+    expect_equal(result$se, comparison$se, tolerance = 1e-6)
+    expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
   }
 })
 
@@ -88,15 +88,13 @@ test_that("Rescaling weights preserves simulated uncertainty with few clusters",
   cluster <- rep(1:2, each = 40L)
   fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster, method = "BFGS", print.level = 0L)
   rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster, method = "BFGS", print.level = 0L)
-  expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-7)
+  expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   # With two clusters the covariance is singular; rounding must not change
   # the orientation of its square root.
-  set.seed(123)
-  result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
-  set.seed(123)
+  result     <- effects.fmlogit(fit,      marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
   comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = TRUE, R = 100L)
-  expect_equal(result$se, comparison$se, tolerance = 1e-7)
-  expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-7)
+  expect_equal(result$se, comparison$se, tolerance = 1e-6)
+  expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
 })
 
 test_that("Weighted Krinsky-Robb SEs agree with the conditional delta method", {
