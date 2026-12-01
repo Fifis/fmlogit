@@ -173,7 +173,26 @@
 #'                          xlab = "Information index",
 #'                          ylab = "Marginal effect on annual WTP (GBP)")
 #' @export wtp
-
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' values <- c(100, 200, 300)
+#'
+#' # Effect on the expected value at the mean covariate profile
+#' margins <- effects.fmlogit(fit)
+#' wtp(margins, wtp.vec = values)
+#'
+#' # Average effects on the expected value, with standard errors
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
+#' aggregate <- wtp(ame, wtp.vec = values, indv.obs = TRUE)
+#' summary(aggregate)
+#'
+#' # Select one covariate and inspect individual effects
+#' aggregate.x1 <- wtp(ame, wtp.vec = values, varlist = "x1", indv.obs = TRUE)
+#' head(aggregate.x1$wtp.obs)
+#'
+#' # Fitted levels of the expected value, rather than its marginal effects
+#' head(as.matrix(fitted(fit)) %*% values)
 wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   if (!inherits(object, "fmlogit.margins")) stop("'object' must be an fmlogit.margins object.")
   J <- nrow(object$effects)

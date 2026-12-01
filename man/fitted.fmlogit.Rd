@@ -70,4 +70,24 @@ beta <- fit$coefficient
 beta[, "income"] <- 0
 predict(fit, newbeta = beta)
 
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+
+# Fitted shares and response residuals
+head(fitted(fit))
+head(residuals(fit))
+
+# Predictions for two new observations
+predict(fit, newdata = data.frame(x1 = c(-1, 1), x2 = c(0, 0)))
+
+# Prediction at a single reference profile
+predict(fit, newdata = c(0, 0))
+
+# Predictions using the true simulation coefficients
+head(predict(fit, newbeta = sim$beta))
+
+# Compare observed, fitted, and true conditional mean shares
+rbind(observed = colMeans(sim$y.dirichlet),
+      fitted = colMeans(fitted(fit)),
+      expected = colMeans(sim$p))
 }

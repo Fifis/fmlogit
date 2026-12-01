@@ -83,6 +83,30 @@
 #' @rdname plot.fmlogit
 #' @export plot.fmlogit.margins
 #' @exportS3Method
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr")
+#'
+#' # Individual marginal effects of x1
+#' plot(ame, varlist = "x1", x.data = fit$x, against.x = "x1")
+#'
+#' # Group observations according to the sign of x2
+#' plot(ame, varlist = "x1", x.data = fit$x, against.x = "x1",
+#'      group.x = "x2", group.algebra = function(z) z > 0)
+#'
+#' # Aggregate marginal effects along a grid of x1 values
+#' values <- c(0, 10, 20)
+#' plot(fit, wtp.vec = values, varlist = "x1", against = "x1",
+#'      effect = "marginal", t = 20)
+#'
+#' # The same curve with pointwise standard errors
+#' plot(fit, wtp.vec = values, varlist = "x1", against = "x1",
+#'      effect = "marginal", t = 10, se = TRUE, R = 200)
+#'
+#' # Extract plotting data without drawing the plots
+#' plot.data <- plot(ame, varlist = "x1", plot.show = FALSE)
+#' head(plot.data$effects)
 plot.fmlogit.margins <- function(x, varlist = NULL, x.data = NULL, y = NULL,
                                  against = NULL, against.x = NULL, against.y = NULL,
                                  group.x = NULL, group.algebra = NULL, mfrow = NULL,
@@ -240,7 +264,7 @@ drawEffects <- function(against, effects.mat, se = NULL, group = NULL, mfrow = N
   if (is.null(type)) type <- "l"
   type <- match.arg(type, c("p", "l", "b", "o", "h", "s", "S", "n"))
   oldpar <- graphics::par(no.readonly = TRUE)
-  on.exit(graphics::par(oldpar))
+  on.exit(graphics::par(oldpar), add = TRUE)
   graphics::par(mfrow = mfrow)
 
   show.legend <- !is.null(group)

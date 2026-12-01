@@ -18,3 +18,15 @@ The full robust joint covariance matrix, excluding the normalised
 \description{
 Extract the full joint covariance matrix of an fmlogit fit
 }
+\examples{
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+
+# Full joint coefficient covariance matrix
+V <- vcov(fit)
+V
+
+# Robust standard errors and coefficient correlations
+sqrt(diag(V))
+cov2cor(V)
+}

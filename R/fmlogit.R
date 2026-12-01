@@ -44,6 +44,22 @@
 #'
 #'
 #' @export
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' y <- sim$y.dirichlet
+#' x <- sim$x
+#'
+#' # Starting values from pairwise fractional logits
+#' beta0 <- initEst(y, x)
+#' beta0
+#'
+#' # Weighted starting values
+#' weights <- runif(nrow(y), 1, 5)
+#' beta0.w <- initEst(y, x, weights = weights)
+#'
+#' # Estimate the joint model using the supplied starting values
+#' fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w, print.level = 0)
+#' summary(fit)
 initEst <- function(y, x, weights = NULL) {
   y <- as.matrix(y)
   x <- as.matrix(x)
@@ -249,6 +265,36 @@ initEst <- function(y, x, weights = NULL) {
 #' \insertAllCited{}
 #'
 #' @export
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
+#'
+#' # Dirichlet shares: default BHHH optimiser and equal weights
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' summary(fit)
+#'
+#' # Compare the true and estimated coefficients
+#' cbind(true = sim$beta, est = fit$coefficient)
+#'
+#' # Multinomial shares: BFGS optimiser and unequal observation weights
+#' weights <- runif(nrow(sim$x), 1, 5)
+#' fit.w <- fmlogit(sim$y.multinom, sim$x, weights = weights,
+#'                  method = "BFGS", reltol = 1e-10, print.level = 0)
+#' summary(fit.w)
+#'
+#' # Clustered data: repeat each simulated observation three times
+#' cluster <- rep(seq_len(nrow(sim$x)), each = 3)
+#' y <- sim$y.multinom[cluster, ]
+#' x <- sim$x[cluster, ]
+#' w <- weights[cluster]
+#'
+#' # Weighted estimation with HC0 and CR0 standard errors
+#' fit.hc <- fmlogit(y, x, weights = w, print.level = 0)
+#' fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, print.level = 0)
+#'
+#' # Compare standard errors
+#' se <- cbind(HC0 = sqrt(diag(vcov(fit.hc))),
+#'             CR0 = sqrt(diag(vcov(fit.cr))))
+#' round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 3)
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
                     reltol = 1e-8, print.level = 1L, ...) {
@@ -472,6 +518,17 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 #' @return The full robust joint covariance matrix, excluding the normalised
 #'   baseline coefficients and retaining covariance blocks between outcomes.
 #' @export
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#'
+#' # Full joint coefficient covariance matrix
+#' V <- vcov(fit)
+#' V
+#'
+#' # Robust standard errors and coefficient correlations
+#' sqrt(diag(V))
+#' cov2cor(V)
 vcov.fmlogit <- function(object, ...) {
   object$vcov.full
 }

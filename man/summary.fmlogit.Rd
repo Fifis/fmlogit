@@ -100,4 +100,23 @@ summary(fit)
 margins <- effects.fmlogit(fit)
 summary(margins, list = FALSE)
 summary(wtp(margins, wtp.vec = c(0, 100)))
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+
+# Default coefficient table
+summary(fit)
+
+# Selected covariates, with standard errors on separate rows
+summary(fit, varlist = c("x1", "x2"), sepline = TRUE,
+        digits = 4, list = FALSE, add.info = FALSE)
+
+# Summarise average marginal effects
+ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
+summary(ame)
+summary(ame, varlist = "x1", digits = 4, list = FALSE)
+
+# Summarise effects on a valued aggregate
+aggregate <- wtp(ame, wtp.vec = c(0, 10, 20))
+summary(aggregate)
+summary(aggregate, sepline = TRUE, digits = 4)
 }

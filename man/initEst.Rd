@@ -48,6 +48,23 @@ This applies the fractional quasi-likelihood argument of
 \insertCite{papke1996econometric}{fmlogit} and
 \insertCite{mullahy2015multivariate}{fmlogit}.
 }
+\examples{
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+y <- sim$y.dirichlet
+x <- sim$x
+
+# Starting values from pairwise fractional logits
+beta0 <- initEst(y, x)
+beta0
+
+# Weighted starting values
+weights <- runif(nrow(y), 1, 5)
+beta0.w <- initEst(y, x, weights = weights)
+
+# Estimate the joint model using the supplied starting values
+fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w, print.level = 0)
+summary(fit)
+}
 \references{
 \insertAllCited{}
 }

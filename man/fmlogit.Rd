@@ -89,7 +89,8 @@ contribute separate scores by default; `cluster` groups their contributions.
 For the first, reference category, \eqn{\beta_1 = 0}{beta_1 = 0}.
 The linear index is \eqn{\eta_{ij} = x_i'\beta_j}{eta_ij = x_i' beta_j}.
 The conditional mean shares are
-\eqn{p_{ij} = \exp(x_i' \beta_j) / \sum_h \exp(x_i' \beta_h)}{p_ij = exp(x_i' beta_j) / sum_h exp(x_i' beta_h)}.
+\eqn{p_{ij} = \exp(x_i' \beta_j) / \sum_h \exp(x_i' \beta_h)}{p_ij =
+exp(x_i' beta_j) / sum_h exp(x_i' beta_h)}.
 Here, \eqn{p_{ij}} corresponds to \eqn{\xi_k(x;\beta)} in
 \insertCite{mullahy2015multivariate}{fmlogit},
 with his outcome index \eqn{k} relabelled \eqn{j}. He normalises the last
@@ -159,6 +160,37 @@ growing cluster sizes (\insertCite{hansen2019asymptotic}{fmlogit}, Section 10;
 No finite-sample correction is
 applied. Asymptotic Wald inference may be unreliable when the number of
 clusters is small or when a few clusters dominate the sample.
+}
+\examples{
+sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
+
+# Dirichlet shares: default BHHH optimiser and equal weights
+fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+summary(fit)
+
+# Compare the true and estimated coefficients
+cbind(true = sim$beta, est = fit$coefficient)
+
+# Multinomial shares: BFGS optimiser and unequal observation weights
+weights <- runif(nrow(sim$x), 1, 5)
+fit.w <- fmlogit(sim$y.multinom, sim$x, weights = weights,
+                 method = "BFGS", reltol = 1e-10, print.level = 0)
+summary(fit.w)
+
+# Clustered data: repeat each simulated observation three times
+cluster <- rep(seq_len(nrow(sim$x)), each = 3)
+y <- sim$y.multinom[cluster, ]
+x <- sim$x[cluster, ]
+w <- weights[cluster]
+
+# Weighted estimation with HC0 and CR0 standard errors
+fit.hc <- fmlogit(y, x, weights = w, print.level = 0)
+fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, print.level = 0)
+
+# Compare standard errors
+se <- cbind(HC0 = sqrt(diag(vcov(fit.hc))),
+            CR0 = sqrt(diag(vcov(fit.cr))))
+round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 3)
 }
 \references{
 \insertAllCited{}

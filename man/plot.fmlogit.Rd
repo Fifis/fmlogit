@@ -136,4 +136,27 @@ head(curves$effects)
 observed <- plot(margins, plot.show = FALSE)
 head(observed$effects)
 
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+ame <- effects.fmlogit(fit, marg.type = "aveacr")
+
+# Individual marginal effects of x1
+plot(ame, varlist = "x1", x.data = fit$x, against.x = "x1")
+
+# Group observations according to the sign of x2
+plot(ame, varlist = "x1", x.data = fit$x, against.x = "x1",
+     group.x = "x2", group.algebra = function(z) z > 0)
+
+# Aggregate marginal effects along a grid of x1 values
+values <- c(0, 10, 20)
+plot(fit, wtp.vec = values, varlist = "x1", against = "x1",
+     effect = "marginal", t = 20)
+
+# The same curve with pointwise standard errors
+plot(fit, wtp.vec = values, varlist = "x1", against = "x1",
+     effect = "marginal", t = 10, se = TRUE, R = 200)
+
+# Extract plotting data without drawing the plots
+plot.data <- plot(ame, varlist = "x1", plot.show = FALSE)
+head(plot.data$effects)
 }

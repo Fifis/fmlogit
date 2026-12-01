@@ -97,6 +97,25 @@
 #'
 #' @export effects.fmlogit
 #' @exportS3Method NULL
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' weights <- runif(nrow(sim$x), 1, 5)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, weights = weights, print.level = 0)
+#'
+#' # Marginal effects at the weighted mean of the covariates
+#' effects.fmlogit(fit)
+#'
+#' # Weighted average marginal effects with standard errors
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200, seed = 123)
+#' summary(ame)
+#'
+#' # Discrete effect of changing x1 from its minimum to its maximum,
+#' # holding x2 fixed at zero
+#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = TRUE, R = 200)
+#' summary(de)
+#'
+#' # Marginal effects for individual observations
+#' head(ame$marg.list$x1)
 effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
                             marg.type = "atmean", se = FALSE,
                             varlist = NULL, at = NULL, R = 1000, seed = 1, ...) {

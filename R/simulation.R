@@ -160,6 +160,29 @@
 #' }
 #'
 #' @export
+#' @examples
+#' # Three outcomes and two explanatory variables
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' head(sim$x)
+#' sim$beta
+#' head(sim$p)
+#'
+#' # Continuously distributed fractional shares
+#' head(sim$y.dirichlet)
+#'
+#' # Multinomial shares, allowing zeros and ones
+#' head(sim$y.multinom)
+#'
+#' # Five outcomes, greater concentration around the conditional means
+#' sim2 <- simulatedShares(N = 200, J = 5, K = 3,
+#'                         concentration = 50, trials = 50, seed = 123)
+#' head(sim2$y.dirichlet)
+#' head(sim2$y.multinom)
+#'
+#' # Intercept-only model
+#' sim0 <- simulatedShares(N = 100, J = 3, K = 1)
+#' fit <- fmlogit(sim0$y.dirichlet, sim0$x, print.level = 0)
+#' summary(fit)
 simulatedShares <- function(N = 500L, J = 3L, K = 5L,
                             concentration = 10, trials = 10L, seed = 1L) {
   # Validate dimensions and simulation parameters

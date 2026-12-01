@@ -54,7 +54,26 @@
 #' @rdname summary.fmlogit
 #' @export summary.fmlogit
 #' @exportS3Method
-
+#' @examples
+#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#'
+#' # Default coefficient table
+#' summary(fit)
+#'
+#' # Selected covariates, with standard errors on separate rows
+#' summary(fit, varlist = c("x1", "x2"), sepline = TRUE,
+#'         digits = 4, list = FALSE, add.info = FALSE)
+#'
+#' # Summarise average marginal effects
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
+#' summary(ame)
+#' summary(ame, varlist = "x1", digits = 4, list = FALSE)
+#'
+#' # Summarise effects on a valued aggregate
+#' aggregate <- wtp(ame, wtp.vec = c(0, 10, 20))
+#' summary(aggregate)
+#' summary(aggregate, sepline = TRUE, digits = 4)
 summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
                             add.info = TRUE, list = TRUE,
                             sigcode = c(0.1, 0.05, 0.01, 0.001), print = FALSE, ...) {
