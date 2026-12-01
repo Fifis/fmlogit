@@ -1,3 +1,10 @@
+<!-- badges: start -->
+[![Project Status: Active – The project has reached a stable, usable state and is being actively developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
+[![R-CMD-check](https://github.com/Fifis/fmlogit/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Fifis/fmlogit/actions/workflows/R-CMD-check.yaml)
+[![Codecov test coverage](https://codecov.io/gh/Fifis/fmlogit/graph/badge.svg)](https://app.codecov.io/gh/Fifis/fmlogit)
+<!-- badges: end -->
+
+
 # fmlogit
 
 **Fractional multinomial logit for shares that add up to one.**
@@ -48,6 +55,7 @@ The same notation is used throughout the package:
 | `eta` | `N`-by-`J` matrix of linear indices, with entries `x_i' beta_j`. |
 | `p` | `N`-by-`J` matrix of conditional mean shares. |
 | `weights` | The `N` non-negative relative observation weights, such as counts or survey weights. |
+| `cluster`, `n.clusters` | `N` cluster identifiers and the number of positive-weight clusters, when clustering is requested. |
 
 Mullahy writes the mean share as ξ and uses the last outcome as the
 baseline. Here `p` denotes the same mean, and `eta` denotes the linear
@@ -193,14 +201,31 @@ and convergence; no general timing guarantee is possible.
 
 ### Step 3. Compute robust standard errors
 
-The package computes an HC0 sandwich covariance matrix for the full joint
-coefficient vector, using observation-level scores and the weighted
+By default, the package computes an HC0 sandwich covariance matrix for the
+full joint coefficient vector, using observation-level scores and the weighted
 Hessian. This retains covariance between coefficients for different
 outcomes, which matters for joint inference.
 
+For observations grouped into independent clusters, supply one identifier
+per original observation through `cluster`. For example, if each five
+successive observations belong to one sampling unit:
+
+```r
+cluster <- rep(seq_len(N/5), each = 5)
+fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+```
+
+The weighted joint scores are summed within each cluster before their
+outer products are taken. This gives an analytical, unadjusted CR0
+covariance, without bootstrap replications or a finite-sample multiplier.
+At least two clusters must contain positive-weight observations.
+`fit.cluster$cluster` records the retained identifiers, and
+`fit.cluster$n.clusters` gives this cluster count. With one observation per
+cluster, the calculation reduces to HC0. Wald tables use normal z tests.
+
 The Hessian uses each observation's weight once, while the score outer
 products use its square. Multiplying every weight by the same positive
-constant leaves the estimates and HC0 covariance unchanged. These are
+constant leaves the estimates and either covariance unchanged. These are
 relative observation weights, rather than counts of replicated records.
 The optimiser uses weights scaled to mean one, so their absolute units
 do not alter its step sizes. Stored weights and the reported
@@ -372,6 +397,13 @@ The ordinary sample standard deviation across these equally likely draws
 is the SE. Observation weights apply within each effect calculation;
 they are not weights for the simulation draws.
 
+When the fit uses `cluster`, these draws use the clustered coefficient
+covariance; the coefficient covariance itself is calculated analytically.
+All valid positive semidefinite matrices use their principal symmetric
+square root, avoiding arbitrary eigenvector signs or bases. Using the
+same construction throughout also avoids switching methods near
+singularity. Small numerical differences between platforms may remain.
+
 Drawing the coefficients jointly preserves their covariance across
 outcomes and covariates. `ame$cov.list` stores a `J`-by-`J` covariance
 matrix of the outcome effects for each selected covariate, and
@@ -433,10 +465,14 @@ undefined; decisions about excluding those observations affect the
 population to which results apply. Ye and Pendyala’s time-use application
 and Mullahy’s portfolio example illustrate why defining the total and the
 categories matters.
+Small row-total discrepancies up to `1e-6` are re-normalised to one;
+discrepancies above `1e-8` produce a warning. Larger discrepancies and
+invalid share values are rejected. `initEst()` follows the same rule.
 
 **Check the estimation sample and design.** Rows with missing responses
-or covariates are removed together, and supplied weights are restricted to
-the same rows. `fit$row.no` records the retained original positions.
+or covariates, and missing identifiers when `cluster` is supplied, are
+removed together. Weights and cluster identifiers follow the same rows.
+`fit$row.no` records the retained original positions.
 Consider rescaling covariates when their numerical scales differ greatly,
 and investigate redundant columns or poorly identified outcomes when
 optimisation or covariance estimation fails.
@@ -467,14 +503,21 @@ their basic forms, restrictions on boundary observations. Those models,
 two-part specifications, and the tests of model specification discussed
 in the cited papers are not implemented here.
 
-**Use appropriate inference for dependent observations.** The current
-sandwich estimator treats observations as independent. Observation
-weights alone do not account for survey clusters, strata, serial
-correlation, or repeated observations on the same unit. Population-average
-effects may also require accounting for uncertainty in the covariate
-distribution, beyond the fixed-design simulation provided here.
+**Use appropriate inference for dependent observations.** The default
+sandwich estimator treats observations as independent. Use `cluster`
+when dependence may occur within groups, such as repeated observations
+on the same unit; the groups must be independent of one another.
+Observation weights alone do not specify this grouping. The cluster
+option does not account for survey strata or finite-population corrections.
+Population-average effects may also require accounting for uncertainty in
+the covariate distribution, beyond the fixed-design simulation provided here.
 Ordinary likelihood-ratio procedures for fully specified probability
 models should not be applied automatically to the quasi-likelihood.
+
+**Update older scripts explicitly.** Use lowercase `x`; the former `X`
+argument is accepted as a deprecated alias and issues a warning. Supplying
+both is an error. See [NEWS.md](NEWS.md) for other changes to arguments and
+stored results.
 
 ## References
 
