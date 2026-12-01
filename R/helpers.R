@@ -71,3 +71,20 @@ weightedColMeans <- function(x, weights) {
   weights <- weights/max(weights)  # Keep the normalising sum finite.
   colSums(x * (weights/sum(weights)))
 }
+
+# Correct storage rounding, warn if the shares do not add up to one within tolerance
+normaliseShares <- function(y) {
+  if (any(!is.finite(y)))
+    stop("'y' must contain finite shares.")
+  if (any(y < 0))
+    stop("'y' must contain non-negative shares in [0, 1].")
+  if (any(y > 1))
+    stop("'y' must contain shares in [0, 1], but 'y' contains shares greater than one. Check the data -- did you supply raw levels instead of probabilities?")
+  totals <- rowSums(y)
+  if (any(totals == 0) || any(!is.finite(totals)))
+    stop("There are rows of 'y' with all zero probabilities or invalid (non-finite) entries; cannot re-normalise.")
+  if (any(abs(totals - 1) > 1e-6))
+    warning("Row totals of 'y' deviate from 1 by more than 1e-6. Check the data. Re-normalising and proceeding...")
+  y / totals
+}
+
