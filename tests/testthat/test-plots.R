@@ -68,4 +68,3 @@ test_that("WTP plots agree with individual effects and inference at grid points"
   expect_equal(unname(result$effects[1L, ]), unname(expected[, "Estimate"]))
   expect_equal(unname(result$se[1L, ]), unname(expected[, "Std. Error"]))
 })
-

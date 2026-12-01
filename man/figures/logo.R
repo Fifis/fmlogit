@@ -1,0 +1,6 @@
+set.seed(1)
+m <- matrix(runif(12), 4)
+png("logo.png", 240, 278, pointsize = 18)
+par(mar = c(0.25, 0.25, 0.25, 0.25 ))
+barplot(t(t(m) / colSums(m)), xaxt = "n", yaxt = "n", )
+dev.off()

@@ -5,7 +5,7 @@
 <!-- badges: end -->
 
 
-# fmlogit
+# fmlogit <img src="man/figures/logo.png" align="right" height="120" alt="" />
 
 **Fractional multinomial logit for shares that add up to one.**
 
@@ -14,7 +14,7 @@ total among several categories. It provides fitted shares, marginal and
 discrete effects, robust inference, and simple plots.
 
 The main methodological reference is
-[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006).
+[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006). Also,
 [Wulff’s guide](https://doi.org/10.1177/1094428114560024)
 to interpreting multinomial logit results
 explains why predicted outcomes and partial effects are useful alongside
@@ -84,43 +84,143 @@ remotes::install_github("Fifis/fmlogit")
 library(fmlogit)
 ```
 
-### A small example
+## A small example: simulating clustered data
 
 The following example generates shares for three activities, with a
-continuous income index and a binary urban indicator. Simulated counts
-provide a convenient way to construct the example shares; the estimator
-also accepts shares without an underlying count denominator.
+continuous income index and an urbanisation factor taking values 0, 1, and 2
+with equal probability. Simulated counts provide a convenient way to construct
+the example shares; the estimator also accepts shares without an underlying
+count denominator. There are 100 observations in 20 independent clusters of
+5 observations each, with 25 multinomial trials per observation. 
+Urbanisation level 0 is the reference category for this covariate.
 
 ```r
 set.seed(123)
-N <- 300
-x <- data.frame(income = rnorm(N), urban = rbinom(N, 1, 0.4))
+N <- 100; G <- 20; m <- 25
+cluster <- rep(seq_len(G), each = N/G)
+rho <- 0.98
 
-eta <- cbind(
-  home = 0,
-  travel = 0.4 + 0.8*x$income - 0.3*x$urban,
-  other = -0.2 - 0.5*x$income + 0.6*x$urban
+# Strongly clustered covariates
+x <- data.frame(
+  income = rchisq(G, 3.8)[cluster] + rchisq(N, 0.2),
+  urban = factor(sample(0:2, G, replace = TRUE)[cluster], levels = 0:2)
 )
+weights <- runif(N, 1, 5) + as.numeric(as.character(x$urban))
+
+# Conditional mean shares
+eta <- with(x, cbind(home = 0,
+                     travel = 1 - 0.5*income + (urban == 1) + 0.5*(urban == 2),
+                     other = -1 + 0.5*income - 0.5*(urban == 1) - (urban == 2)))
 p <- exp(eta)
-p <- p/rowSums(p)
+p <- p / rowSums(p)
 
-y <- t(vapply(seq_len(N), function(i) {
-  as.numeric(rmultinom(1, size = 20, prob = p[i, ]))/20
-}, numeric(3)))
-colnames(y) <- colnames(p)
-
-weights <- ifelse(x$urban == 1, 2, 1)
-fit <- fmlogit(y, x, weights = weights, print.level = 0)
-summary(fit)
-head(fitted(fit))
+# Strongly correlated multinomial draws
+u <- pnorm(sqrt(rho)*matrix(rnorm(G*m), G)[cluster, ] +
+           sqrt(1-rho)*matrix(rnorm(N*m), N))
+a <- rowMeans(u < p[, 1])
+b <- rowMeans(u < p[, 1] + p[, 2])
+y <- cbind(home = a, travel = b - a, other = 1 - b)
 ```
 
 The rows of `y` are observations and its columns are outcome shares.
 The rows of `x` describe the same observations. Here `home` is the
 baseline because it is the first column of `y`.
-The illustrative weights give urban observations twice the weight of other
-observations. In a survey application, supply the appropriate sampling
+The illustrative weights are independently drawn from a uniform distribution
+between 1 and 5 and increased by the numeric value of `urban`.
+In a survey application, supply the appropriate sampling
 weights for the population you wish to describe.
+
+The covariates are deliberately generated with little within-cluster variation
+to illustrate the importance of cluster-robust inference. Income is the sum
+of independent cluster-specific and observation-specific chi-squared variables
+with 3.8 and 0.2 degrees of freedom, respectively. Its marginal distribution
+remains chi-squared with four degrees of freedom, but its within-cluster
+correlation is 0.95. Urbanisation is constant within each cluster.
+
+The latent normal variables used to generate multinomial draws have
+within-cluster correlation 0.98. Applying the standard normal CDF gives
+marginally uniform draws; allocating them using the cumulative probabilities
+in `p` preserves the exact conditional mean $E(y_{ij} \mid x_i) = p_{ij}$.
+Similar covariate profiles and strongly correlated share residuals generate
+similar score vectors within clusters. Treating these observations as
+independent can therefore substantially underestimate coefficient uncertainty.
+The cluster-robust covariance estimator accounts for their dependence.
+
+## Estimation
+
+Fit the model using the default optimiser and the simulated observation
+weights. All examples below use the same simulated data unless stated otherwise.
+
+```r
+fit <- fmlogit(y, x, weights = weights)
+summary(fit)
+head(fitted(fit))
+```
+
+```
+successive function values within relative tolerance limit (reltol) 
+15  iterations
+estimate: 1.182357 -0.5393268 0.8712279 0.5369097 -1.061912 0.4674053 -0.596465 -1.13478 
+Function value: -82.94522 
+
+$estimates
+            travel              other             
+(Intercept) "1.18(0.11)***"     "-1.06(0.177)***" 
+income      "-0.539(0.0332)***" "0.467(0.0467)***"
+urban1      "0.871(0.137)***"   "-0.596(0.125)***"
+urban2      "0.537(0.106)***"   "-1.13(0.187)***" 
+
+$N
+[1] "N=100"
+
+$llf
+[1] "quasi-log-likelihood=-304.17"
+
+$baseline
+[1] "Baseline outcome: home"
+
+$sigcode
+[1] "Significance code:  0.1 .  0.05 *  0.01 **  0.001 ***"
+
+       home    travel     other
+1 0.3231265 0.4374227 0.2394507
+2 0.3234794 0.4358143 0.2407063
+3 0.3231265 0.4374227 0.2394507
+4 0.3371587 0.2738642 0.3889771
+5 0.3250176 0.4285932 0.2463892
+6 0.3010498 0.0554388 0.6435114
+```
+
+## Inference
+
+Compare the default heteroskedasticity-robust (HC0) standard errors with
+cluster-robust (CR0) standard errors for the actual simulated clusters.
+
+```r
+fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster)
+summary(fit.cluster)
+se <- cbind(HC0 = sqrt(diag(vcov(fit))), CR0 = sqrt(diag(vcov(fit.cluster))))
+round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 4)
+```
+
+```
+                      HC0    CR0  ratio
+travel:(Intercept) 0.1102 0.1710 1.5518
+travel:income      0.0332 0.0443 1.3346
+travel:urban1      0.1366 0.2414 1.7670
+travel:urban2      0.1065 0.1680 1.5782
+other:(Intercept)  0.1767 0.3620 2.0483
+other:income       0.0467 0.0927 1.9849
+other:urban1       0.1254 0.2443 1.9480
+other:urban2       0.1872 0.3759 2.0084
+```
+
+Clustering changes the estimated covariance matrix, not the coefficient
+estimates. The ratio column shows how the standard errors change when
+within-cluster dependence is taken into account. Cluster-robust SEs need
+not be larger for every coefficient. With only 20 clusters, asymptotic
+Wald inference should be interpreted with caution. The post-estimation
+examples below use the cluster-robust fit.
 
 ## Why use fmlogit in R?
 
@@ -207,12 +307,13 @@ Hessian. This retains covariance between coefficients for different
 outcomes, which matters for joint inference.
 
 For observations grouped into independent clusters, supply one identifier
-per original observation through `cluster`. For example, if each five
-successive observations belong to one sampling unit:
+per original observation through `cluster`. In the simulated example, each 5
+successive observations belong to one sampling unit. The `fit.cluster` object
+above was fitted using these identifiers:
 
 ```r
-cluster <- rep(seq_len(N/5), each = 5)
-fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+head(cluster, 20)  # 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 4 4 4 4 4
+fit.cluster$n.clusters  # 20
 ```
 
 The weighted joint scores are summed within each cluster before their
@@ -269,8 +370,7 @@ of the fitted share:
 
 $$
 \frac{\partial p_{ij}}{\partial x_{ik}}
-= p_{ij}\left(\beta_{jk} -
-  \sum_{h=1}^{J} p_{ih}\beta_{hk}\right).
+= p_{ij}\left(\beta_{jk} - \sum_{h=1}^{J} p_{ih}\beta_{hk}\right).
 $$
 
 The formula shows why the effect depends on the whole model and the
@@ -313,55 +413,138 @@ actual observation. Wulff discusses why both summaries can be informative
 and why either can hide important variation.
 
 For example, calculate average marginal effects of the income index and
-average discrete changes in the urban indicator:
+average discrete changes in the urban factor (from 0 to 2 and from 1 to 2).
+First, calculate the continuous marginal effects with cluster-robust inference:
 
 ```r
-set.seed(123)
 ame <- effects.fmlogit(
-  fit, effect = "marginal", marg.type = "aveacr",
-  varlist = "income", se = TRUE, R = 1000
+  fit.cluster, effect = "marginal", marg.type = "aveacr",
+  varlist = "income", se = TRUE, R = 1000, seed = 123
 )
 summary(ame)
+```
 
-urban_change <- effects.fmlogit(
-  fit, effect = "discrete", marg.type = "aveacr", varlist = "urban",
-  se = TRUE, R = 1000
-)
-urban_change$effects
+```
+$estimates
+       home               travel               other              
+income "0.00505(0.00662)" "-0.111(0.00325)***" "0.106(0.00598)***"
+
+$expl
+[1] "marginal effect weighted average across observations, Krinsky-Robb standard error calculated"
+
+$sigcode
+[1] "Significance code:  0.05 *  0.01 **  0.001 ***"
+```
+
+For the three-level factor, predict shares for every observation at each
+urbanisation level, keeping its income fixed. Change both dummy indicators
+together so that each counterfactual profile represents a valid category,
+then take the weighted average of the differences in predicted shares.
+
+```r
+p.urban <- lapply(0:2, function(k) predict(fit.cluster, newdata = data.frame(
+  income = x$income, urban1 = as.integer(k == 1), urban2 = as.integer(k == 2))))
+avg <- function(z) colSums(z*weights)/sum(weights)
+urban_change <- cbind(`0 to 2` = avg(p.urban[[3]] - p.urban[[1]]),
+                     `1 to 2` = avg(p.urban[[3]] - p.urban[[2]]))
+round(urban_change, 4)
+```
+
+```
+        0 to 2  1 to 2
+home    0.0569  0.0791
+travel  0.1491 -0.0239
+other  -0.2060 -0.0552
+```
+
+These are weighted average discrete effects across the same observations,
+not differences between the observed means of the urban groups. They are
+point estimates only: standard errors for these joint factor contrasts
+require recomputing each contrast for joint coefficient draws. Setting
+`effect = "discrete"` in `effects.fmlogit()` changes only one design column
+at a time, so it cannot directly compute a general multi-level factor contrast.
+For example, the following valid single-column change compares levels 0
+and 2 at income 4, with `urban1` fixed at zero:
+
+```r
+summary(effects.fmlogit(fit.cluster, effect = "discrete", varlist = "urban2",
+                        at = c(4, 0, 0), se = TRUE))
+```
+
+```
+$estimates
+       home             travel             other              
+urban2 "0.146(0.0623)*" "0.168(0.0285)***" "-0.315(0.0783)***"
+
+$expl
+[1] "discrete effect at the evaluation point, Krinsky-Robb standard error calculated"
+
+$sigcode
+[1] "Significance code:  0.05 *  0.01 **  0.001 ***"
 ```
 
 With `marg.type = "atmean"`, `at` supplies a custom reference profile:
 
 ```r
-at <- colSums(fit$x[, -1, drop = FALSE]*fit$weights)/sum(fit$weights)
-at["income"] <- 0
-effects.fmlogit(fit, varlist = "income", at = at)$effects
+at <- colSums(fit.cluster$x[, -1, drop = FALSE]*fit.cluster$weights)/sum(fit.cluster$weights)
+at["income"] <- 4
+at[c("urban1", "urban2")] <- c(0, 0)
+effects.fmlogit(fit.cluster, varlist = "income", at = at)$effects
+```
+
+```
+            income
+home   -0.06447080
+travel -0.08051844
+other   0.14498924
 ```
 
 The values in `at` must follow the order of the non-intercept columns of
-`fit$x`. An explicit profile is used as supplied; it is not averaged
+`fit.cluster$x`. An explicit profile is used as supplied; it is not averaged
 again. For multi-level factors or interactions, a change in one design
 column may not represent a valid change in the original variable. Use
 compatible covariate profiles and update all related design columns when
 constructing such comparisons. When differentiating a raw variable that
 also enters through powers or interactions, account for those terms.
 
-### Predictions and plots
+### Predictions
 
 Predictions describe expected share levels; marginal effects describe
 their slopes. Looking at both helps avoid confusing a large share with a
 large effect, or a declining positive slope with a declining share.
 
 ```r
-newdata <- data.frame(income = c(-0.5, 0.5), urban = c(0, 1))
-predict(fit, newdata = newdata)
-head(residuals(fit))
+newdata <- data.frame(income = c(2, 6), urban1 = c(0, 0), urban2 = c(0, 1))
+predict(fit.cluster, newdata = newdata)
+```
+
+```
+       home     travel     other
+1 0.3344576 0.37100435 0.2945381
+2 0.3272560 0.07181181 0.6009322
+```
+
+```r
+head(residuals(fit.cluster))
+```
+
+```
+         home      travel      other
+1  0.23687345 -0.07742273 -0.1594507
+2  0.11652059  0.08418575 -0.2007063
+3  0.07687345  0.08257727 -0.1594507
+4  0.18284130  0.04613585 -0.2289771
+5  0.11498242  0.09140680 -0.2063892
+6 -0.14104977 -0.01543880  0.1564886
 ```
 
 For new observations, `predict()` expects the processed, numeric design
 columns in the order of `colnames(fit$x)[-1]`, with the intercept
 excluded. Factors must already be encoded into the same design columns.
-The simple example above has only numeric covariates.
+The example above uses the two dummy indicators to represent urbanisation
+levels 0 and 2.
+
+### Plotting
 
 Following Wulff’s emphasis on graphical interpretation, inspect how
 effects vary across observations or meaningful covariate values. The
@@ -369,12 +552,26 @@ margins plot uses the observation-level matrices saved by
 `marg.type = "aveacr"`:
 
 ```r
-plot(ame, x.data = fit$x, against.x = "income", group.x = "urban")
+png("man/figures/average-marginal-effects.png", 600, 450, type = "cairo")
+plot(ame, x.data = fit.cluster$x, against.x = "income", group = x$urban)
+dev.off()
 
 plot.data <- plot(
-  ame, x.data = fit$x, against.x = "income", plot.show = FALSE
+  ame, x.data = fit.cluster$x, against.x = "income", plot.show = FALSE
 )
 head(plot.data$effects)
+```
+
+![Marginal effects of income](man/figures/average-marginal-effects.png)
+
+```
+  income:home income:travel income:other
+1  0.04006551   -0.18167632    0.1416108
+2  0.03963881   -0.18164210    0.1420033
+3  0.04006551   -0.18167632    0.1416108
+4 -0.01149971   -0.15704315    0.1685429
+5  0.03769819   -0.18144005    0.1437419
+6 -0.08154867   -0.04491695    0.1264656
 ```
 
 Both plot methods return axis values, an effect matrix, an optional SE
@@ -414,6 +611,9 @@ covariates and weights, or the chosen reference profile, fixed. They do
 not describe the spread of individual effects across the sample. They
 rely on an asymptotic normal approximation. Set a seed for reproducibility
 and increase `R` if Monte Carlo variation is appreciable in the application.
+`effects.fmlogit()` uses `seed = 1` by default, so its simulations are
+reproducible without changing the caller's random-number generator state.
+Use `seed = NULL` to control the simulation externally with `set.seed()`.
 
 The reported z statistics divide each effect estimate by its simulated
 SE; p-values use the standard normal distribution. Approximate 95% Wald
@@ -429,24 +629,45 @@ partial effects.
 ### Weighted aggregates of effects
 
 Interpret `wtp()` as an aggregate of share changes valued by the user. For
-example, assign external values of 0, 10, and 5 to the three categories:
+example, assign external values of 0, 10, and 5 to the three categories
+and combine the average marginal effects of income:
 
 ```r
 values <- c(home = 0, travel = 10, other = 5)
-valued_change <- wtp(urban_change, wtp.vec = values, indv.obs = TRUE)
+valued_change <- wtp(ame, wtp.vec = values, indv.obs = TRUE)
 valued_change$wtp
-
-curve <- plot(
-  fit, wtp.vec = values, varlist = "income", against = "income",
-  effect = "marginal", t = 40
-)
 ```
+
+```
+         Estimate Std. Error   z value     Pr(>|z|)
+income -0.5798445 0.04272393 -13.57189 5.878588e-42
+```
+
+```r
+summary(valued_change)  # income -0.58(0.0427)***
+```
+
+```
+png("man/figures/weighted-aggregate.png", 400, 300, type = "cairo")
+curve <- plot(
+  fit.cluster, wtp.vec = values, varlist = "income", against = "income",
+  effect = "marginal", t = 40, se = TRUE, R = 200
+)
+dev.off()
+```
+
+![Combined marginal effects of income](man/figures/weighted-aggregate.png)
 
 Values are used in outcome-column order. The aggregate estimates describe
 changes measured on the supplied value scale, and `wtp.obs` contains the
 observation-level changes when requested from average effects.
 Observation weights have already entered the average effects; the supplied
-category values are a separate aggregation across outcomes.
+category values are a separate aggregation across outcomes. The aggregate
+plot shows how the marginal effect of income varies over its observed range,
+with the other design columns held at their weighted means. Its bars extend
+one standard error in each direction. With a factor, its weighted mean
+indicators describe a synthetic reference profile rather than an actual
+category.
 
 When effect SEs are available, `wtp()` uses the joint outcome covariance
 from the same Krinsky–Robb draws: for values $v$ and effect covariance
@@ -455,6 +676,35 @@ calculation. This retains the covariance required by the adding-up
 constraint. If all categories have the same value, reallocating shares
 changes neither the total value nor its estimated uncertainty, apart
 from numerical rounding.
+
+## Additional utilities
+
+For an independent simulation with automatically generated coefficients and
+covariates, `simulatedShares()` produces both Dirichlet and multinomial
+shares with the same conditional means. Here `K` includes the intercept.
+
+```r
+sim <- simulatedShares(N = 100, J = 3, K = 3)
+summary(fmlogit(sim$y.dirichlet, sim$x))
+summary(fmlogit(sim$y.multinom, sim$x))
+```
+
+Starting values are computed automatically by `fmlogit()`. If you want to
+inspect the pairwise fractional-logit starting values separately or supply
+your own via `beta0`, use `initEst()` with a design matrix including the
+intercept:
+
+```r
+beta0 <- initEst(y, model.matrix(~ income + urban, x), weights = weights)
+beta0
+```
+
+```
+travel:(Intercept)      travel:income      travel:urban1      travel:urban2 
+         1.1263563         -0.5218126          0.8755059          0.5481588 
+ other:(Intercept)       other:income       other:urban1       other:urban2 
+        -1.0297095          0.4611341         -0.6481316         -1.1237663  
+```
 
 ## Practical concerns
 
@@ -550,6 +800,10 @@ stored results.
   *[Transportation and Traffic Theory: Flow, Dynamics and Human Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*,
   pp. 507–524. Elsevier.
   An application to daily time allocation.
+  
+- **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).** Cluster-robust inference:
+  A guide to empirical practice. *Journal of Econometrics*, 232(2), 272--299.
+  An explanation of standard-error computation in clustered settings.
 
 The original R implementation was developed by James Xinde Ji. Current
 development and maintenance are by Andreï V. Kostyrka; see `DESCRIPTION`

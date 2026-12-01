@@ -1,0 +1,9 @@
+citHeader("To cite fmlogit in publications, please use:")
+
+@Manual{kostyrka2026fmlogit,
+  title = {fmlogit: Fractional Multinomial Logit using QMLE},
+  author = {Kostyrka, Andreï Victorovitch and Ji, James Xinde},
+  year = {2026},
+  note = {R package version 3.0},
+  url = {https://github.com/Fifis/fmlogit},
+}

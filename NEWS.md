@@ -1,7 +1,18 @@
 # fmlogit 3.dev roadmap (2027-XX-XX)
 
 - Test and improve the plotting codes; implement plotting methods for objects
+- Implement finite-sample corrections of HC0 and CR0; add an option to select HC0 or HC1
+- Implement jack-knife and bootstrap for standard errors (slow)
 - Think about parallelisation to speed up calculations for large data sets
+- Create a summary method for the fit to display a table and diagnostics, like `summary.glm()`
+- Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
+- Measure time in `fmlogit` optimisation and `effects` KR simulations
+- Make sure that all `\eqn`s and `deqn`s in the documentation have a plain-text fall-back.
+- DEV: Ensure unit-test coverage >90%
+- DEV: Check correspondence between functions and their documentation (which might be
+  lagging behind the developments) and the main README
+- DEV: Check the release with `todor::todor_package()`, `lintr::lint_package()`, `R CMD check --as-cran`,
+  and `goodpractice::gp(checks = all_checks()[!grepl("^lintr", all_checks())])`
 
 # fmlogit 3.0
 

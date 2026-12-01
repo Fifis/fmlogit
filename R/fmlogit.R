@@ -160,7 +160,8 @@ initEst <- function(y, x, weights = NULL) {
 #' For the first, reference category, \eqn{\beta_1 = 0}{beta_1 = 0}.
 #' The linear index is \eqn{\eta_{ij} = x_i'\beta_j}{eta_ij = x_i' beta_j}.
 #' The conditional mean shares are
-#' \eqn{p_{ij} = \exp(x_i' \beta_j) / \sum_h \exp(x_i' \beta_h)}{p_ij = exp(x_i' beta_j) / sum_h exp(x_i' beta_h)}.
+#' \eqn{p_{ij} = \exp(x_i' \beta_j) / \sum_h \exp(x_i' \beta_h)}{p_ij =
+#' exp(x_i' beta_j) / sum_h exp(x_i' beta_h)}.
 #' Here, \eqn{p_{ij}} corresponds to \eqn{\xi_k(x;\beta)} in
 #' \insertCite{mullahy2015multivariate}{fmlogit},
 #' with his outcome index \eqn{k} relabelled \eqn{j}. He normalises the last
@@ -400,10 +401,13 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   # Using optim.weights gives the same covariance: the common scale cancels.
   bread <- -hessian(theta.hat)
   if (any(!is.finite(bread))) {
-    stop("The joint weighted Hessian is singular or poorly conditioned; robust covariance estimation is unavailable.")
+    stop("The joint weighted Hessian is singular or poorly conditioned; ",
+         "robust covariance estimation is unavailable.")
   }
   if (rcond(bread) < 1e-12) {
-    warning("The joint weighted Hessian is poorly conditioned; robust covariance estimation is very unreliable. Try reducing the number of regressors, e.g., through summation or category merging.")
+    warning("The joint weighted Hessian is poorly conditioned; robust covariance ",
+            "estimation is very unreliable. Try reducing the number of regressors, e.g., ",
+            "through summation or category merging.")
   }
   bread.inv <- solve(bread)
   scores <- scoreObs(theta.hat)

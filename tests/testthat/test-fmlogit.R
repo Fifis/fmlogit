@@ -122,7 +122,7 @@ test_that("Small share-rounding errors are renormalised with a warning", {
   s <- simulatedShares(N = 100L, J = 3, K = 3)
   y <- s$y.dirichlet
 
-  y[1L, ] <- y[1L, ]*(1 + 1e-3)
+  y[1L, ] <- y[1L, ] * (1 + 1e-3)
   expected <- y/rowSums(y)
   expect_warning(fit <- fmlogit(y, s$x, print.level = 0), "normalis")
   expect_equal(fit$y, expected, tolerance = 1e-15)

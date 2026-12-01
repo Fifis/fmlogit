@@ -61,7 +61,8 @@ fitWeights <- function(object) {
   if (is.null(weights)) weights <- rep(1, N)
   if (!is.numeric(weights) || length(weights) != N ||
       any(!is.finite(weights)) || any(weights < 0) || !any(weights > 0)) {
-    stop("'object$weights' must be finite, non-negative and aligned with 'object$x', with at least one weight > 0.")
+    stop("'object$weights' must be finite, non-negative and aligned with 'object$x', ",
+         "with at least one weight > 0.")
   }
   weights
 }
@@ -79,12 +80,14 @@ normaliseShares <- function(y) {
   if (any(y < 0))
     stop("'y' must contain non-negative shares in [0, 1].")
   if (any(y > 1))
-    stop("'y' must contain shares in [0, 1], but 'y' contains shares greater than one. Check the data -- did you supply raw levels instead of probabilities?")
+    stop("'y' must contain shares in [0, 1], but 'y' contains shares greater than one. ",
+         "Check the data -- did you supply raw levels instead of probabilities?")
   totals <- rowSums(y)
   if (any(totals == 0) || any(!is.finite(totals)))
-    stop("There are rows of 'y' with all zero probabilities or invalid (non-finite) entries; cannot re-normalise.")
+    stop("There are rows of 'y' with all zero probabilities or invalid (non-finite) entries; ",
+         "cannot re-normalise.")
   if (any(abs(totals - 1) > 1e-6))
-    warning("Row totals of 'y' deviate from 1 by more than 1e-6. Check the data. Re-normalising and proceeding...")
+    warning("Row totals of 'y' deviate from 1 by more than 1e-6. Check the data. ",
+            "Re-normalising and proceeding...")
   y / totals
 }
-
