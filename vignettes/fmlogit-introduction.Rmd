@@ -210,7 +210,7 @@ Rows with missing identifiers are omitted jointly with incomplete
 response or covariate rows. The fit stores the retained identifiers in
 `cluster` and the number of positive-weight clusters in `n.clusters`.
 Wald tables continue to use normal z tests; no small-cluster correction
-is made. The [sandwich documentation](https://cran.r-project.org/web/packages/sandwich/refman/sandwich.html)
+is made. The [sandwich documentation](https://CRAN.R-project.org/package=sandwich)
 describes the score-summing construction and distinguishes optional
 small-sample adjustments.
 
