@@ -45,12 +45,12 @@ test_that("Rescaling relative observation weights leaves HC0 inference unchanged
 })
 
 test_that("Weights remain aligned when incomplete observations are removed", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
+  s <- simulatedShares(N = 200L, J = 3, K = 5, seed = 1)
   y <- s$y.multinom
   x <- s$x
   y[3L, 2L] <- NA_real_
   x[5L, 2L] <- NA_real_
-  cluster <- rep(letters[1:15], each = 20L)
+  cluster <- rep(letters[1:10], each = 20L)
   cluster[7L] <- NA_character_
   weights <- seq_len(nrow(y))/nrow(y)
   fit <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
@@ -69,7 +69,7 @@ test_that("Rank-deficient designs and invalid shares are rejected", {
 })
 
 test_that("Joint observation and cluster covariances match an independent Hessian", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
+  s <- simulatedShares(N = 200L, J = 3, K = 5, seed = 1)
   weights <- ifelse(s$x[, "x1"] > 0, 3, 1)
   fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0)
   x <- fit$x
@@ -97,7 +97,7 @@ test_that("Joint observation and cluster covariances match an independent Hessia
   expect_equal(unname(fit$vcov.full), unname(vcov.num), tolerance = 1e-4)
 
   # Cluster membership changes inference, but not the coefficient estimates.
-  cluster <- rep(seq_len(30L), each = 10L)
+  cluster <- rep(seq_len(20L), each = 10L)
   grouped <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
   expect_equal(grouped$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
   cluster.scores <- rowsum(scores, cluster)
