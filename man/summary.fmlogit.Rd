@@ -4,6 +4,7 @@
 \alias{summary.fmlogit}
 \alias{summary.fmlogit.margins}
 \alias{summary.fmlogit.wtp}
+\alias{print.summary.fmlogit}
 \title{Generate summary tables for fmlogit objects}
 \usage{
 \method{summary}{fmlogit}(
@@ -15,6 +16,14 @@
   list = TRUE,
   sigcode = c(0.1, 0.05, 0.01, 0.001),
   print = FALSE,
+  se = NULL,
+  cluster = NULL,
+  R = 1000,
+  seed = 1,
+  parallel = c("no", "multicore", "snow"),
+  ncpus = getOption("boot.ncpus", 1L),
+  cl = NULL,
+  progress = interactive(),
   ...
 )
 
@@ -27,6 +36,14 @@
   list = TRUE,
   sigcode = c(0.05, 0.01, 0.001),
   print = FALSE,
+  se = NULL,
+  cluster = NULL,
+  R = 1000,
+  seed = 1,
+  parallel = c("no", "multicore", "snow"),
+  ncpus = getOption("boot.ncpus", 1L),
+  cl = NULL,
+  progress = interactive(),
   ...
 )
 
@@ -39,6 +56,8 @@
   print = FALSE,
   ...
 )
+
+\method{print}{summary.fmlogit}(x, ...)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}, \code{"fmlogit.margins"},
@@ -61,13 +80,41 @@ and margins methods.}
 
 \item{print}{Also print the returned table?}
 
+\item{se}{Inference method to use instead of the stored method. Fitted-model
+summaries accept \code{"HC"}, \code{"CR"}, or \code{"boot"}; margins
+summaries also accept \code{"KR"}, \code{TRUE}, or \code{FALSE}.
+The default, \code{NULL}, retains the stored inference.}
+
+\item{cluster}{Optional cluster identifiers for replacement inference.}
+
+\item{R}{Number of bootstrap replications or Krinsky-Robb draws.}
+
+\item{seed}{Integer simulation seed, or \code{NULL} to use the current RNG state.}
+
+\item{parallel}{Bootstrap parallelisation method: \code{"no"},
+\code{"multicore"}, or \code{"snow"}.}
+
+\item{ncpus}{Number of processes for bootstrap parallelisation.}
+
+\item{cl}{Optional cluster for \code{parallel = "snow"}.}
+
+\item{progress}{Show percentage progress when bootstrap work is requested?
+Defaults to \code{interactive()}; use \code{TRUE} in scripts or
+\code{FALSE} to suppress the bars. This argument alone retains stored inference.}
+
 \item{...}{Unused additional arguments.}
+
+\item{x}{A summary table returned by a fitted-model or margins summary.}
 }
 \value{
 For fitted models and margins, a list with \code{estimates} and
-  optional descriptive fields, or a data frame when \code{list = FALSE}.
-  For aggregates without SEs, a matrix of point estimates; with SEs, a
-  data frame or, when \code{sepline = TRUE}, a character vector.
+optional descriptive fields, or a data frame when \code{list = FALSE}.
+For aggregates without SEs, a matrix of point estimates; with SEs, a
+data frame or, when \code{sepline = TRUE}, a character vector.
+Fitted-model and margins lists also contain \code{se.method} and compact
+\code{inference} metadata. All returned tables carry attributes
+\code{se.method}, \code{inference}, \code{tables} (unformatted numeric
+estimates), and, where available, \code{vcov.full} and \code{bootstrap}.
 }
 \description{
 Generate tables of coefficient estimates, partial effects, and aggregates
@@ -83,10 +130,29 @@ are fixed at zero. The intercept remains the first design column unless
 the baseline outcome: its share can change even though its coefficients
 are zero.
 
-Standard errors are shown only when available in the input object.
-Coefficient SEs use the full joint HC0 or cluster-robust covariance;
-partial-effect SEs use Krinsky-Robb simulation with that covariance.
-Aggregate SEs use the joint covariance of outcome effects from those draws.
+By default, standard errors use the inference stored in the input object.
+Coefficient summaries can select HC0, cluster-robust CR0, or bootstrap
+inference. Margins summaries can also select analytic delta-method or
+Krinsky-Robb inference. Aggregate SEs use the joint covariance of outcome
+effects from the selected method.
+Supplying inference arguments returns a new summary without changing the
+input object. Margins overrides require the saved model and effect
+specification in current margins objects. Fit with \code{boot = TRUE} to
+save bootstrap replications for reuse across summaries. A bootstrap computed
+only for a summary is available through \code{attr(result, "bootstrap")}.
+Progress counts attempted refits, including failures; parallel bars advance
+after batches complete in the main process. Saved refits are not rerun.
+Recomputing bootstrap effects can show a separate evaluation bar.
+Bootstrap coefficient refits resample complete outcome/covariate rows, or
+whole clusters, carrying their original weights. Average-effect summaries
+evaluate those refits on the original covariates with the original averaging
+weights, following the evaluation convention in
+\insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+approaches (b) and (c); the fitted coefficients vary, but these evaluation
+data do not. Approach (a), which averages over resampled covariates, is not
+implemented. See \code{\link{effects.fmlogit}} for the weighting details.
+Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
+standard errors and normal Wald inference.
 The significance symbols follow the stored two-sided normal p-values.
 Fitted-model summaries report the maximised quasi-log-likelihood, rather
 than a likelihood for a fully specified distribution.
@@ -119,4 +185,12 @@ summary(ame, varlist = "x1", digits = 4, list = FALSE)
 aggregate <- wtp(ame, wtp.vec = c(0, 10, 20))
 summary(aggregate)
 summary(aggregate, sepline = TRUE, digits = 4)
+
+# Compare coefficient inference without changing the fit
+hc <- summary(fit, se = "HC")
+attr(hc, "vcov.full")
+attr(hc, "tables")
+}
+\references{
+\insertAllCited{}
 }

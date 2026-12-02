@@ -13,6 +13,11 @@
   at = NULL,
   R = 1000,
   seed = 1,
+  cluster = NULL,
+  parallel = c("no", "multicore", "snow"),
+  ncpus = getOption("boot.ncpus", 1L),
+  cl = NULL,
+  progress = interactive(),
   ...
 )
 }
@@ -26,7 +31,10 @@ for changes from the minimum to the maximum among positive-weight rows.}
 the weighted mean of the design values, or \code{"aveacr"} for weighted
 average effects.}
 
-\item{se}{Logical; compute simulation-based Krinsky-Robb standard errors?}
+\item{se}{\code{FALSE} (the default) omits standard errors. \code{TRUE}
+inherits the fitted model's method. Select \code{"HC"} or \code{"CR"}
+for analytical delta-method standard errors, \code{"KR"} for
+Krinsky-Robb simulation, or \code{"boot"} for bootstrap standard errors.}
 
 \item{varlist}{Character vector of column names in \code{object$x}, in the
 desired output order. By default, all columns except the first, intercept
@@ -36,14 +44,28 @@ column are selected. Use \code{"(Intercept)"} to select the intercept.}
 non-intercept design values in the order of \code{colnames(object$x)[-1]}.
 Available only with \code{marg.type = "atmean"}.}
 
-\item{R}{Number of joint coefficient draws for Krinsky-Robb standard errors;
-an integer of at least two when \code{se = TRUE}. Defaults to 1000.}
+\item{R}{Number of joint coefficient draws for \code{se = "KR"}, or requested
+bootstrap replications when no saved bootstrap is available. Defaults to
+1000; must be an integer of at least two for simulation. A saved bootstrap
+always uses all successful replications, regardless of \code{R}.}
 
-\item{seed}{Integer seed for the Krinsky--Robb simulation.
-Ignored when \code{se = FALSE}. Defaults to 1.
-Use \code{NULL} to use the current RNG state without
-resetting it. If a seed is supplied, the caller's RNG
-state is restored after the simulation.}
+\item{seed}{Integer simulation seed, or \code{NULL} to use the current RNG
+state. Defaults to 1. A supplied seed preserves the caller's RNG state.}
+
+\item{cluster}{Optional cluster identifiers for \code{se = "CR"} or a
+cluster bootstrap, in original or retained row order. Defaults to the
+cluster identifiers saved in the fitted model.}
+
+\item{parallel}{Bootstrap parallel mode: \code{"no"}, \code{"multicore"},
+or \code{"snow"}, as in \code{boot::boot()}.}
+
+\item{ncpus}{Number of bootstrap worker processes.}
+
+\item{cl}{Optional cluster used by the \code{"snow"} bootstrap mode.}
+
+\item{progress}{Show percentage progress for bootstrap refits and effect
+evaluations? Defaults to \code{interactive()}; use \code{TRUE} in scripts
+or \code{FALSE} to suppress the bars.}
 
 \item{...}{Unused additional arguments.}
 }
@@ -51,17 +73,22 @@ state is restored after the simulation.}
 An object of class \code{"fmlogit.margins"} with:
 \describe{
 \item{effects}{A \code{J}-by-selected-covariates matrix of effects.}
-\item{se}{A matching matrix of standard errors, present if \code{se = TRUE}.}
+\item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
 \item{ztable}{A named list of estimate, standard error, z statistic and p-value
-  tables, present if \code{se = TRUE}.}
+tables, present when standard errors are requested.}
 \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
-  matrices, present for \code{marg.type = "aveacr"}.}
+matrices, present for \code{marg.type = "aveacr"}.}
 \item{weights}{The retained observation weights inherited from the fit.}
 \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
-  between outcome effects for each selected covariate, present if
-  \code{se = TRUE}. These are used for inference on aggregate effects in
-  \code{wtp()}.}
-\item{R}{The number of simulation draws, or zero if \code{se = FALSE}.}
+between outcome effects for each selected covariate, present when standard
+errors are requested. These are used for inference on aggregate effects in
+\code{wtp()}.}
+\item{vcov.full}{Joint effect covariance, ordered by covariate and then outcome.}
+\item{jacobian}{Exact effect Jacobian for analytical inference.}
+\item{se.method, coefficient.se.method}{Selected effect and coefficient methods.}
+\item{R}{Successful bootstrap replications or Krinsky-Robb draws, otherwise zero.}
+\item{model, specification}{The fitted model and effect specification, retained
+so a summary can select a different inference method.}
 \item{expl}{A brief description of the effects and inference.}
 }
 }
@@ -91,32 +118,57 @@ Effects refer to processed design columns. For factor indicators and
 interactions, changing one column does not reconstruct the original data
 or update related design columns.
 
-The simulation-based Krinsky-Robb method draws the entire non-baseline
-coefficient vector from its estimated joint normal distribution,
-\eqn{\theta^{(r)} \sim N(\hat\theta, \widehat{\mathrm{Var}}(\hat\theta))}.
-Each draw preserves the baseline normalisation and recomputes the requested
-effect using the same design values and observation weights. The ordinary,
-unweighted sample covariance across draws estimates the uncertainty in the
-effects; simulation draws do not carry survey weights. This uses
-\code{object$vcov.full}, including covariance between outcomes and covariates,
-and inherits cluster-robust coefficient uncertainty when requested in the fit.
-The observed design and weights are treated as fixed. This measures
-uncertainty arising from coefficient estimation, rather than the weighted
-dispersion of individual effects. It does not include uncertainty in the
-covariate distribution, survey stratification, or finite-population corrections.
-Draws use a symmetric covariance square root, avoiding arbitrary eigenvector
-signs for both positive definite and singular covariance matrices.
-Simulations are reproducible by default using \code{seed = 1}.
-Supplying an integer seed preserves the caller's RNG
-state. Use \code{seed = NULL} to control reproducibility externally via
-\code{set.seed()}. Small platform-dependent floating-point differences may
-remain. The reported z statistics and two-sided p-values use a normal
-approximation.
+Analytical standard errors use the exact Jacobian of the requested effects
+and the full joint HC0 or CR0 coefficient covariance. Krinsky-Robb draws the
+non-baseline coefficient vector jointly from its estimated normal
+distribution and uses the ordinary sample covariance of the resulting
+effects. It inherits the selected coefficient covariance, including a
+bootstrap covariance. Its symmetric covariance square root permits singular
+covariance matrices and avoids arbitrary eigenvector signs.
+
+Bootstrap inference evaluates each successful saved coefficient refit, or
+first creates bootstrap refits when none are saved. Refitting resamples
+complete observations, including all outcome shares, covariates and the
+original weight, or whole clusters when identifiers are supplied. Each row
+or cluster is equally likely to be drawn; the weights enter refitting but
+do not determine the resampling probabilities.
+Progress counts attempted refits, including failures, and advances in batches
+in the main process with parallel workers. Saved refits are reused without
+optimisation; their effect evaluations have a separate progress bar.
+
+For \code{marg.type = "aveacr"}, each coefficient refit is evaluated over
+the original retained covariate rows and averaged with the original
+normalised weights. The effect calculation does not use the resampled
+rows. For \code{"atmean"}, the original weighted mean or explicit
+\code{at} profile is used for every refit. Profiles and discrete endpoints
+are not recomputed from each resample.
+
+\insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+pp. 95--96, distinguishes approaches (a), (b) and (c) for average partial
+effects. Approach (a) averages over the resampled covariates; (b) averages
+over the original covariates with equal weights; (c) uses the original
+covariates and averaging weights. All three refit the coefficients on
+resampled observations. The package follows the evaluation convention of
+(b) with equal weights and (c) with unequal weights. His Tables 4 and 7
+use (c). Here, supplied weights also enter coefficient estimation and
+bootstrap refitting; his application describes survey weights for APE
+averaging. These weighting choices should be distinguished when comparing
+applications.
+
+Analytical, Krinsky-Robb and bootstrap effect SEs all hold the evaluation
+covariates and averaging weights fixed. They measure coefficient uncertainty
+for these evaluation data. They do not include the additional variation in
+the covariate distribution covered by approach (a), survey stratification
+or finite-population corrections. Mullahy's tables use Hansen C2 bootstrap
+intervals; the package reports SEs and normal Wald inference.
+A supplied seed preserves the caller's RNG state; use \code{seed = NULL}
+to control reproducibility externally. All z statistics and two-sided
+p-values use a normal approximation.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))
-y <- cbind(base = 0.3 + 0.05 * x$income,
-           other = 0.7 - 0.05 * x$income)
+y <- cbind(base = 0.3 + 0.05*x$income,
+           other = 0.7 - 0.05*x$income)
 fit <- fmlogit(y, x, print.level = 0)
 effects.fmlogit(fit)
 effects.fmlogit(fit, effect = "discrete", varlist = "income")
@@ -128,15 +180,18 @@ fit <- fmlogit(sim$y.dirichlet, sim$x, weights = weights, print.level = 0)
 # Marginal effects at the weighted mean of the covariates
 effects.fmlogit(fit)
 
-# Weighted average marginal effects with standard errors
-ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200, seed = 123)
+# Weighted average marginal effects with analytical standard errors
+ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 summary(ame)
 
 # Discrete effect of changing x1 from its minimum to its maximum,
 # holding x2 fixed at zero
-de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = TRUE, R = 200)
+de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR", R = 200)
 summary(de)
 
 # Marginal effects for individual observations
 head(ame$marg.list$x1)
+}
+\references{
+\insertAllCited{}
 }

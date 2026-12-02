@@ -7,13 +7,13 @@
 \method{vcov}{fmlogit}(object, ...)
 }
 \arguments{
-\item{object}{An object of class `"fmlogit"`.}
+\item{object}{An object of class \code{"fmlogit"}.}
 
 \item{...}{Unused.}
 }
 \value{
-The full robust joint covariance matrix, excluding the normalised
-  baseline coefficients and retaining covariance blocks between outcomes.
+The selected joint covariance matrix, excluding the normalised
+baseline coefficients and retaining covariance blocks between outcomes.
 }
 \description{
 Extract the full joint covariance matrix of an fmlogit fit

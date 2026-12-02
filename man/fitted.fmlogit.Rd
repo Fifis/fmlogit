@@ -31,8 +31,8 @@ including the intercept column and baseline row. This applies even when
 }
 \value{
 A data frame with one column per outcome and one row per observation.
-  \code{fitted()} returns the stored fitted shares, \code{residuals()} returns
-  observed minus fitted shares, and \code{predict()} returns predicted shares.
+\code{fitted()} returns the stored fitted shares, \code{residuals()} returns
+observed minus fitted shares, and \code{predict()} returns predicted shares.
 }
 \description{
 Extract fitted conditional shares, response residuals, or predictions from

@@ -37,32 +37,32 @@ for reproducibility.}
 \value{
 A named list containing:
 \describe{
-  \item{\code{x}}{
-    Numeric \eqn{N \times K}{N x K} design matrix.
-    The first column is the intercept, followed by
-    \eqn{K-1} standard normal covariates.
-  }
-  \item{\code{beta}}{
-    Numeric \eqn{J \times K}{J x K} matrix of true
-    coefficients, with outcomes in rows and regressors
-    in columns. The first row contains only zeros;
-    all other entries are drawn from \eqn{U(-1,1)}.
-  }
-  \item{\code{p}}{
-    Numeric \eqn{N \times J}{N x J} matrix of conditional
-    expected shares obtained from the multinomial
-    logit transformation.
-  }
-  \item{\code{y.dirichlet}}{
-    Numeric \eqn{N \times J}{N x J} matrix of Dirichlet
-    shares, with columns named \code{share1}, ...,
-    \code{shareJ}.
-  }
-  \item{\code{y.multinom}}{
-    Numeric \eqn{N \times J}{N x J} matrix of multinomial
-    count shares, with the same column names.
-    Values are multiples of \eqn{1/\mathrm{trials}}.
-  }
+\item{\code{x}}{
+Numeric \eqn{N \times K}{N x K} design matrix.
+The first column is the intercept, followed by
+\eqn{K-1} standard normal covariates.
+}
+\item{\code{beta}}{
+Numeric \eqn{J \times K}{J x K} matrix of true
+coefficients, with outcomes in rows and regressors
+in columns. The first row contains only zeros;
+all other entries are drawn from \eqn{U(-1,1)}.
+}
+\item{\code{p}}{
+Numeric \eqn{N \times J}{N x J} matrix of conditional
+expected shares obtained from the multinomial
+logit transformation.
+}
+\item{\code{y.dirichlet}}{
+Numeric \eqn{N \times J}{N x J} matrix of Dirichlet
+shares, with columns named \code{share1}, ...,
+\code{shareJ}.
+}
+\item{\code{y.multinom}}{
+Numeric \eqn{N \times J}{N x J} matrix of multinomial
+count shares, with the same column names.
+Values are multiples of \eqn{1/\mathrm{trials}}.
+}
 }
 }
 \description{
@@ -101,22 +101,22 @@ Two sets of observed shares are generated conditional on the
 same covariates, coefficient matrix, and expected shares:
 
 \describe{
-  \item{Dirichlet shares (\code{y.dirichlet}):}{
-    Each observation is drawn from a Dirichlet distribution
-    with parameter vector
-    \eqn{(\phi p_{i1},\ldots,\phi p_{iJ})}{(phi p_i1, ..., phi p_iJ)},
-    where \eqn{\phi}{phi} is \code{concentration}.
-    The resulting shares are continuously distributed and
-    strictly between zero and one in exact arithmetic.
-  }
-  \item{Multinomial shares (\code{y.multinom}):}{
-    For each observation, a multinomial count vector is drawn
-    with \code{trials} trials and category probabilities
-    \eqn{(p_{i1},\ldots,p_{iJ})}{(p_i1, ..., p_iJ)}.
-    Dividing the counts by the number of trials gives
-    fractional shares that may take boundary values
-    of exactly zero or one.
-  }
+\item{Dirichlet shares (\code{y.dirichlet}):}{
+Each observation is drawn from a Dirichlet distribution
+with parameter vector
+\eqn{(\phi p_{i1},\ldots,\phi p_{iJ})}{(phi p_i1, ..., phi p_iJ)},
+where \eqn{\phi}{phi} is \code{concentration}.
+The resulting shares are continuously distributed and
+strictly between zero and one in exact arithmetic.
+}
+\item{Multinomial shares (\code{y.multinom}):}{
+For each observation, a multinomial count vector is drawn
+with \code{trials} trials and category probabilities
+\eqn{(p_{i1},\ldots,p_{iJ})}{(p_i1, ..., p_iJ)}.
+Dividing the counts by the number of trials gives
+fractional shares that may take boundary values
+of exactly zero or one.
+}
 }
 
 Both processes satisfy
@@ -202,5 +202,5 @@ summary(fit)
 \insertAllCited{}
 }
 \seealso{
-[fmlogit()]
+\code{\link[=fmlogit]{fmlogit()}}
 }

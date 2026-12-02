@@ -15,22 +15,30 @@ fmlogit(
   X = NULL,
   reltol = 1e-08,
   print.level = 1L,
+  se = NULL,
+  boot = FALSE,
+  R = 1000,
+  seed = 1,
+  parallel = c("no", "multicore", "snow"),
+  ncpus = getOption("boot.ncpus", 1L),
+  cl = NULL,
+  progress = interactive(),
   ...
 )
 }
 \arguments{
-\item{y}{Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`.
+\item{y}{Numeric \code{N}-by-\code{J} matrix or data frame of observed shares, \code{J >= 2}.
 The first column is automatically treated as the baseline.
 Values must lie in [0, 1]. Each row must sum to one.
-Departures above `1e-6` give a warning.
+Departures above \code{1e-6} give a warning.
 All rows are re-normalised in any case for accuracy.}
 
-\item{x}{`N`-row matrix or data frame of regressors. Numeric, factor, and
+\item{x}{\code{N}-row matrix or data frame of regressors. Numeric, factor, and
 character columns are allowed in data frames. An intercept is added
 automatically as the first column. Any supplied constant columns are
 removed before creating the design matrix. No variable selection is made.}
 
-\item{weights}{Optional non-negative observation weights, length `N`. The
+\item{weights}{Optional non-negative observation weights, length \code{N}. The
 default is equal weights. These relative weights multiply the individual
 quasi-log-likelihood contributions; rescaling them leaves estimates and
 the robust covariance unchanged. They are inherited by mean profiles and
@@ -38,52 +46,81 @@ average partial effects.
 The weights are normalised to mean one for numerical stability;
 the object retains the original weights and quasi-log-likelihood scale.}
 
-\item{beta0}{Optional starting coefficients, length `(J-1)*K`, where `K` is
-the number of columns in the *processed* design matrix including the
+\item{beta0}{Optional starting coefficients, length \code{(J-1)*K}, where \code{K} is
+the number of columns in the \emph{processed} design matrix including the
 intercept. Coefficients are grouped by non-baseline outcome, with the
 intercept first in each block. If NULL, compare the pairwise fractional
-binary logits from [initEst()] with zero coefficients and use whichever
+binary logits from \code{\link[=initEst]{initEst()}} with zero coefficients and use whichever
 gives the larger quasi-log-likelihood.}
 
-\item{method}{Optimiser for [maxLik::maxLik()]; default `"BHHH"`. Use `"CG"`
+\item{method}{Optimiser for \code{\link[maxLik:maxLik]{maxLik::maxLik()}}; default \code{"BHHH"}. Use \code{"CG"}
 if estimation is slow.}
 
-\item{iterlim}{Positive iteration limit passed to `maxLik()`.}
+\item{iterlim}{Positive iteration limit passed to \code{maxLik()}.}
 
-\item{cluster}{Optional vector of cluster identifiers of length `N`. Clusters
+\item{cluster}{Optional vector of cluster identifiers of length \code{N}. Clusters
 are assumed independent, while observations within a cluster may be
 dependent. At least two clusters must contain positive-weight observations.
 The default, NULL, uses observation-level HC0 inference.}
 
-\item{X}{Deprecated alias for `x`, retained for older scripts. Supply only
-one of `x` and `X`; using `X` gives a warning.}
+\item{X}{Deprecated alias for \code{x}, retained for older scripts. Supply only
+one of \code{x} and \code{X}; using \code{X} gives a warning.}
 
-\item{reltol}{Positive relative convergence tolerance passed to `maxLik()`.}
+\item{reltol}{Positive relative convergence tolerance passed to \code{maxLik()}.}
 
 \item{print.level}{Optimiser verbosity; default 1 (short output).}
 
-\item{...}{Additional arguments forwarded to [maxLik::maxLik()].}
+\item{se}{Coefficient standard errors: \code{"HC"} for HC0, \code{"CR"} for one-way
+cluster-robust CR0, or \code{"boot"} for a pairs-bootstrap covariance.
+The default is \code{"CR"} when \code{cluster} is supplied and \code{"HC"} otherwise.}
+
+\item{boot}{Save bootstrap coefficient estimates and resampling information?
+Defaults to FALSE. Setting TRUE leaves the selected \code{se} method unchanged;
+\code{se = "boot"} also requests and saves bootstrap refits.}
+
+\item{R}{Number of bootstrap replications; an integer of at least two.}
+
+\item{seed}{Integer bootstrap seed, or NULL to use the current RNG state.
+A supplied seed preserves the caller's RNG state. Defaults to 1.}
+
+\item{parallel}{Bootstrap parallel mode: \code{"no"}, \code{"multicore"}, or \code{"snow"},
+as in \code{\link[boot:boot]{boot::boot()}}. Multicore operation is unavailable on Windows.}
+
+\item{ncpus}{Number of bootstrap processes; defaults to \code{getOption("boot.ncpus", 1L)}.}
+
+\item{cl}{Optional cluster for \code{parallel = "snow"}, as in \code{\link[boot:boot]{boot::boot()}}.}
+
+\item{progress}{Show percentage progress for bootstrap work? Defaults to
+\code{interactive()}. Use \code{TRUE} in scripts or \code{FALSE} to suppress the bar.}
+
+\item{...}{Additional arguments forwarded to \code{\link[maxLik:maxLik]{maxLik::maxLik()}}.}
 }
 \value{
-An object of class `"fmlogit"`. `raw.estimates` contains the stacked
-  non-baseline coefficients; `estimates` contains their robust Wald tables.
-  `baseline` names the first outcome, and `likelihood` is the maximised
-  quasi-log-likelihood. `conv.code` and `convergence` describe optimisation.
-  `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
-  `cluster` contains the retained cluster labels, and `n.clusters` counts
-  clusters with positive weights; both are NULL without clustered inference.
-  `coefficient` is `J`-by-`K`, with an all-zero first row. `vcov.full` is
-  the complete `K(J-1)`-by-`K(J-1)` joint HC0 or cluster-robust CR0 covariance.
-  `vcov` is a legacy list of `J` diagonal blocks of `vcov.full`, with a zero
-  block for the normalised baseline (cross-category blocks are only in
-  `vcov.full`). `fitted.values` holds the `N`-by-`J` fitted shares.
+An object of class \code{"fmlogit"}. \code{raw.estimates} contains the stacked
+non-baseline coefficients; \code{estimates} contains their selected Wald tables.
+\code{baseline} names the first outcome, and \code{likelihood} is the maximised
+quasi-log-likelihood. \code{conv.code} and \code{convergence} describe optimisation.
+\code{count}, \code{y}, \code{x}, \code{weights}, and \code{row.no} describe the retained sample.
+\code{cluster} contains the retained cluster labels, and \code{n.clusters} counts
+clusters with positive weights; both are NULL without cluster identifiers.
+\code{coefficient} is \code{J}-by-\code{K}, with an all-zero first row. \code{vcov.full} is
+the complete \code{K(J-1)}-by-\code{K(J-1)} joint covariance for \code{se.method}.
+\code{vcov} is a legacy list of \code{J} diagonal blocks of \code{vcov.full}, with a zero
+block for the normalised baseline (cross-category blocks are only in
+\code{vcov.full}). \code{fitted.values} holds the \code{N}-by-\code{J} fitted shares.
+When requested, \code{bootstrap} contains successful \code{estimates}, a logical
+\code{success} vector for all attempted replications, and \code{units} mapping sampled
+observations or clusters to retained rows. Its \code{result} is a \code{boot} object;
+\code{boot::boot.array(result, indices = TRUE)} recovers the sampled unit indices. The final column
+of \code{result$t} contains optimiser convergence codes, after the coefficients.
+\code{fit.control} retains the optimisation settings for bootstrap refits.
 }
 \description{
 Estimates a multinomial-logit conditional-mean model for compositional
-outcomes by maximising the weighted multinomial *quasi*-log-likelihood.
+outcomes by maximising the weighted multinomial \emph{quasi}-log-likelihood.
 The first outcome is the reference category. Robust standard errors are
 computed using the full joint sandwich covariance matrix. Observations
-contribute separate scores by default; `cluster` groups their contributions.
+contribute separate scores by default; \code{cluster} groups their contributions.
 }
 \details{
 For the first, reference category, \eqn{\beta_1 = 0}{beta_1 = 0}.
@@ -99,12 +136,12 @@ choice of baseline.
 The objective is \eqn{\sum_i w_i \sum_j y_{ij} \log p_{ij}}{sum_i w_i sum_j y_ij log(p_ij)},
 as described by \insertCite{mullahy2015multivariate}{fmlogit}.
 The default HC0 covariance places the sum of outer products of the weighted
-*full* scores between two copies of the inverse weighted negative Hessian.
+\emph{full} scores between two copies of the inverse weighted negative Hessian.
 For unweighted scores \eqn{s_i}, this is
 \eqn{H^{-1}(\sum_i w_i^2 s_i s_i')H^{-1}}, where
 \eqn{H = -\sum_i w_i\partial s_i/\partial\theta'}.
 The squared weights arise because each score already contains its weight.
-With `cluster`, scores are first summed within each cluster:
+With \code{cluster}, scores are first summed within each cluster:
 \eqn{S_c = \sum_{i\in c} w_i s_i}. The covariance then becomes
 \eqn{H^{-1}(\sum_c S_c S_c')H^{-1}}.
 This analytical CR0 calculation
@@ -160,6 +197,29 @@ growing cluster sizes (\insertCite{hansen2019asymptotic}{fmlogit}, Section 10;
 No finite-sample correction is
 applied. Asymptotic Wald inference may be unreliable when the number of
 clusters is small or when a few clusters dominate the sample.
+
+Bootstrap inference draws complete observations with replacement, keeping
+all outcome shares, covariate values and the original weight together.
+With cluster identifiers, it draws whole clusters and retains all their
+rows. Rows or clusters have equal resampling probabilities; supplied weights
+enter the refitted likelihood. Each refit uses the sampled design rows,
+keeps the same design-column specification, and starts from the fitted
+coefficients. Failed or non-convergent refits are counted
+and omitted with a warning; at least two successful refits are required.
+The covariance is the ordinary sample covariance of the successful coefficient
+vectors. Summary methods can select another inference method without changing
+the fitted object. Supplying \code{boot = TRUE} saves the refits for reuse in
+coefficient and marginal-effect summaries, avoiding repeated optimisation.
+The progress bar counts attempted refits, including failures. With parallel
+workers, it advances after batches complete in the main process. Reusing
+saved refits does not repeat optimisation or show a refitting bar.
+When calculating average partial effects from these refits,
+\code{\link[=effects.fmlogit]{effects.fmlogit()}} uses the original retained covariates and original
+averaging weights. This follows the evaluation convention of
+\insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+approaches (b) and (c); his approach (a) instead averages over resampled
+covariates. The effect calculation holds evaluation data fixed, although
+coefficient refitting resamples both outcomes and covariates.
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
@@ -191,6 +251,18 @@ fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, print.level = 0)
 se <- cbind(HC0 = sqrt(diag(vcov(fit.hc))),
             CR0 = sqrt(diag(vcov(fit.cr))))
 round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 3)
+
+# Save one bootstrap for use by both coefficient and effects summaries
+fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49, print.level = 0)
+summary(fit.b, se = "boot")
+ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
+summary(ame, se = "HC")
+
+# Parallel bootstrap, including on Windows
+\dontrun{
+fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
+                 parallel = "snow", ncpus = 2, progress = TRUE, print.level = 0)
+}
 }
 \references{
 \insertAllCited{}

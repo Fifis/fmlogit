@@ -7,18 +7,18 @@
 initEst(y, x, weights = NULL)
 }
 \arguments{
-\item{y}{Numeric `N`-by-`J` matrix of observed shares, with `J >= 2`.
-Each row must sum to one. Departures above `1e-6` give a warning.
+\item{y}{Numeric \code{N}-by-\code{J} matrix of observed shares, with \code{J >= 2}.
+Each row must sum to one. Departures above \code{1e-6} give a warning.
 All rows are re-normalised in any case for accuracy.}
 
-\item{x}{Numeric `N`-by-`K` *design matrix*, including a column of ones first.
+\item{x}{Numeric \code{N}-by-\code{K} \emph{design matrix}, including a column of ones first.
 The columns must follow the same order as in joint estimation.}
 
-\item{weights}{Optional vector of `N` non-negative observation weights.}
+\item{weights}{Optional vector of \code{N} non-negative observation weights.}
 }
 \value{
-Named numeric vector of length `(J-1)*K`. Coefficients are grouped
-  by non-baseline outcome; the baseline coefficients are omitted.
+Named numeric vector of length \code{(J-1)*K}. Coefficients are grouped
+by non-baseline outcome; the baseline coefficients are omitted.
 }
 \description{
 Fits a separate fractional binary logit for each non-baseline outcome
@@ -28,7 +28,7 @@ coefficients as the joint fractional multinomial model, though the
 estimates generally differ in finite samples.
 }
 \details{
-For outcome `j > 1`, fit a fractional binary logit with response
+For outcome \code{j > 1}, fit a fractional binary logit with response
 \eqn{y_j / (y_1 + y_j)}{y_j / (y_1 + y_j)} and prior weights
 \eqn{w (y_1 + y_j)}{w * (y_1 + y_j)}.
 Observations with \eqn{y_1 + y_j = 0}{y_1 + y_j = 0} make no contribution.
@@ -69,5 +69,5 @@ summary(fit)
 \insertAllCited{}
 }
 \seealso{
-[fmlogit()]
+\code{\link[=fmlogit]{fmlogit()}}
 }

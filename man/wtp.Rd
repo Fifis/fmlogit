@@ -21,8 +21,12 @@ computed with \code{marg.type = "aveacr"}.}
 }
 \value{
 An object of class \code{"fmlogit.wtp"} containing \code{wtp}, the
-  aggregate effects with standard errors and tests where available; and,
-  optionally, \code{wtp.obs}, the aggregate effects for each observation.
+aggregate effects with standard errors and tests where available; and,
+optionally, \code{wtp.obs}, the aggregate effects for each observation.
+The selected inference method is recorded in \code{se.method};
+\code{cov.list} retains the selected outcome-effect covariance matrices.
+Where the input stores their full joint covariance, \code{vcov.full}
+contains the joint covariance of the aggregate effects.
 }
 \description{
 Combine outcome-specific partial effects using supplied values. When these
@@ -118,20 +122,20 @@ levels. To obtain fitted levels of \eqn{V}, multiply the fitted shares by
 the supplied value vector instead.
 
 For several covariates, show estimates as separate points with a zero
-reference line and, where appropriate, approximate 95\% intervals formed
+reference line and, where appropriate, approximate 95\\% intervals formed
 from the estimate plus or minus 1.96 standard errors. There is no natural
 reason to join unrelated covariates by lines. To show how an effect varies
 with a covariate, use \code{plot(fit, wtp.vec = ..., against = ...,
 effect = "marginal", se = TRUE)}. This plots marginal effects at successive
 profiles, holding other design columns at their weighted means; it does not
 plot WTP levels or the average effect over the sample. Its bars extend one
-standard error in each direction, rather than forming 95\% intervals.
+standard error in each direction, rather than forming 95\\% intervals.
 }
 
 \subsection{Uncertainty}{
 When effect SEs are available, the aggregate variance is
 \eqn{\mathrm{Var}(a_k) = v'\mathrm{Cov}(m_k)v}, using the joint outcome-effect
-covariance from Krinsky-Robb draws in \code{object$cov.list}. This retains
+covariance from the selected inference method in \code{object$cov.list}. This retains
 covariance between outcomes while holding the observed design and weights fixed.
 Outcome effects sum to zero and should not be treated as independent when
 combining their standard errors. Uncertainty in the supplied values is not
@@ -205,5 +209,5 @@ head(as.matrix(fitted(fit)) \%*\% values)
 }
 \seealso{
 \code{\link{effects.fmlogit}}, \code{\link{plot.fmlogit}},
-  \code{\link{summary.fmlogit}}.
+\code{\link{summary.fmlogit}}.
 }
