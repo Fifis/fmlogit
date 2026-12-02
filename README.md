@@ -797,12 +797,14 @@ stored results.
 
 - **Ye, X., and Pendyala, R. M. (2005).** A model of daily time use allocation
   using fractional logit methodology. In H. S. Mahmassani (Ed.),
-  *[Transportation and Traffic Theory: Flow, Dynamics and Human Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*,
+  *[Transportation and Traffic Theory: Flow, Dynamics and Human
+  Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*,
   pp. 507–524. Elsevier.
   An application to daily time allocation.
   
-- **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).** Cluster-robust inference:
-  A guide to empirical practice. *Journal of Econometrics*, 232(2), 272--299.
+- **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).** [Cluster-robust inference:
+  A guide to empirical practice](https://doi.org/10.1016/j.jeconom.2022.04.001).
+  *Journal of Econometrics*, 232(2), 272--299.
   An explanation of standard-error computation in clustered settings.
 
 The original R implementation was developed by James Xinde Ji. Current

@@ -1,5 +1,6 @@
 # fmlogit 3.dev roadmap (2027-XX-XX)
 
+- Compare functionality with Stata's [fmlogit](https://maartenbuis.nl/software/fmlogit.html), add missing features
 - Test and improve the plotting codes; implement plotting methods for objects
 - Implement finite-sample corrections of HC0 and CR0; add an option to select HC0 or HC1
 - Implement jack-knife and bootstrap for standard errors (slow)
