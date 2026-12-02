@@ -37,7 +37,9 @@
 #' @param se Compute standard errors for the aggregate at each point and show
 #'   bars extending one SE in either direction?
 #'   Defaults to \code{FALSE}.
-#' @param R Number of Krinsky-Robb draws per evaluation point when \code{se = TRUE}.
+#' @param R Number of bootstrap refits if \code{se = TRUE} inherits bootstrap
+#'   inference and the fitted model has no saved bootstrap. Analytical SEs
+#'   require no draws.
 #' @param ... Base graphics options, including \code{col}, \code{pch},
 #'   \code{lty}, \code{main}, \code{ylab}, and \code{ylim}.
 #'
@@ -49,9 +51,9 @@
 #' The fitted-model method aggregates effects using \code{wtp.vec}. Optional
 #' pointwise SEs use the joint outcome-effect covariance from
 #' \code{effects.fmlogit()} through \code{wtp()}. They hold the evaluation design
-#' and estimation weights fixed and may take some time to simulate.
-#' Use \code{set.seed()} for reproducible SEs. Each bar extends one SE on either
-#' side of the estimate.
+#' and estimation weights fixed and inherit the fitted model's inference method.
+#' Save bootstrap refits with \code{boot = TRUE} when fitting to reuse them
+#' across evaluation points. Each bar extends one SE on either side of the estimate.
 #' For a profile curve, other design columns are fixed at their weighted means,
 #' and the grid spans the positive-weight observations. Plots of individual
 #' effects retain every row, including zero-weight observations, without

@@ -170,6 +170,19 @@ initEst <- function(y, x, weights = NULL) {
 #' @param iterlim Positive iteration limit passed to `maxLik()`.
 #' @param reltol Positive relative convergence tolerance passed to `maxLik()`.
 #' @param print.level Optimiser verbosity; default 1 (short output).
+#' @param se Coefficient standard errors: `"HC"` for HC0, `"CR"` for one-way
+#'   cluster-robust CR0, or `"boot"` for a pairs-bootstrap covariance.
+#'   The default is `"CR"` when `cluster` is supplied and `"HC"` otherwise.
+#' @param boot Save bootstrap coefficient estimates and resampling information?
+#'   Defaults to FALSE. Setting TRUE leaves the selected `se` method unchanged;
+#'   `se = "boot"` also requests and saves bootstrap refits.
+#' @param R Number of bootstrap replications; an integer of at least two.
+#' @param seed Integer bootstrap seed, or NULL to use the current RNG state.
+#'   A supplied seed preserves the caller's RNG state. Defaults to 1.
+#' @param parallel Bootstrap parallel mode: `"no"`, `"multicore"`, or `"snow"`,
+#'   as in [boot::boot()]. Multicore operation is unavailable on Windows.
+#' @param ncpus Number of bootstrap processes; defaults to `getOption("boot.ncpus", 1L)`.
+#' @param cl Optional cluster for `parallel = "snow"`, passed to [boot::boot()].
 #' @param ... Additional arguments forwarded to [maxLik::maxLik()].
 #'
 #' @details
@@ -248,18 +261,35 @@ initEst <- function(y, x, weights = NULL) {
 #' applied. Asymptotic Wald inference may be unreliable when the number of
 #' clusters is small or when a few clusters dominate the sample.
 #'
+#' Bootstrap inference samples observations uniformly with replacement, or
+#' samples whole clusters when cluster identifiers are supplied. Original
+#' observation weights travel with the sampled rows; they are not sampling
+#' probabilities. Each refit uses the original design columns and the fitted
+#' coefficients as starting values. Failed or non-convergent refits are counted
+#' and omitted with a warning; at least two successful refits are required.
+#' The covariance is the ordinary sample covariance of the successful coefficient
+#' vectors. Summary methods can select another inference method without changing
+#' the fitted object. Supplying `boot = TRUE` saves the refits for reuse in
+#' coefficient and marginal-effect summaries, avoiding repeated optimisation.
+#'
 #' @return An object of class `"fmlogit"`. `raw.estimates` contains the stacked
-#'   non-baseline coefficients; `estimates` contains their robust Wald tables.
+#'   non-baseline coefficients; `estimates` contains their selected Wald tables.
 #'   `baseline` names the first outcome, and `likelihood` is the maximised
 #'   quasi-log-likelihood. `conv.code` and `convergence` describe optimisation.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
 #'   `cluster` contains the retained cluster labels, and `n.clusters` counts
-#'   clusters with positive weights; both are NULL without clustered inference.
+#'   clusters with positive weights; both are NULL without cluster identifiers.
 #'   `coefficient` is `J`-by-`K`, with an all-zero first row. `vcov.full` is
-#'   the complete `K(J-1)`-by-`K(J-1)` joint HC0 or cluster-robust CR0 covariance.
+#'   the complete `K(J-1)`-by-`K(J-1)` joint covariance for `se.method`.
 #'   `vcov` is a legacy list of `J` diagonal blocks of `vcov.full`, with a zero
 #'   block for the normalised baseline (cross-category blocks are only in
 #'   `vcov.full`). `fitted.values` holds the `N`-by-`J` fitted shares.
+#'   When requested, `bootstrap` contains successful `estimates`, a logical
+#'   `success` vector for all attempted replications, and `units` mapping sampled
+#'   observations or clusters to retained rows. Its `result` is a `boot` object;
+#'   `boot::boot.array(result, indices = TRUE)` recovers the sampled unit indices. The final column
+#'   of `result$t` contains optimiser convergence codes, after the coefficients.
+#'   `fit.control` retains the optimisation settings for bootstrap refits.
 #'
 #' @references
 #' \insertAllCited{}
@@ -295,9 +325,27 @@ initEst <- function(y, x, weights = NULL) {
 #' se <- cbind(HC0 = sqrt(diag(vcov(fit.hc))),
 #'             CR0 = sqrt(diag(vcov(fit.cr))))
 #' round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 3)
+#'
+#' # Save one bootstrap for use by both coefficient and effects summaries
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49, print.level = 0)
+#' summary(fit.b, se = "boot")
+#' ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
+#' summary(ame, se = "HC")
+#'
+#' # Parallel bootstrap, including on Windows
+#' \dontrun{
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 1000,
+#'                  parallel = "snow", ncpus = 2, print.level = 0)
+#' }
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
-                    reltol = 1e-8, print.level = 1L, ...) {
+                    reltol = 1e-8, print.level = 1L, se = NULL, boot = FALSE,
+                    R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
+                    ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
+  if (!is.logical(boot) || length(boot) != 1L || is.na(boot)) stop("'boot' must be TRUE or FALSE.")
+  if (is.null(se)) se <- if (is.null(cluster)) "HC" else "CR"
+  se <- match.arg(se, c("HC", "CR", "boot"))
+  if (se == "CR" && is.null(cluster)) stop("'se = \"CR\"' requires cluster identifiers.")
   if (!missing(X)) {
     if (!missing(x)) stop("Supply only one of 'x' and the deprecated 'X' argument.")
     warning("'X' is deprecated; use 'x' instead.")
@@ -386,35 +434,11 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   d <- K * (J-1L)  # Number of free coefficients, excluding the first, baseline outcome.
   xnames <- colnames(x)
   ynames <- colnames(y)
-  totals <- rowSums(y)
   nonbase <- seq.int(2L, J)
-  blocks <- lapply(nonbase, function(j) seq_len(K) + (j-2L)*K)
-
-  # Each observation contributes one quasi-log-likelihood value: an N-vector.
-  loglikObs <- function(theta) {
-    model <- softmax(theta, x, J)
-    optim.weights * (rowSums(y*model$eta) - totals*model$log.denom)
-  }
-
-  # Weighted scores psi_i = w_i s_i: N x d, in the optimiser's parameter order.
-  scoreObs <- function(theta) {
-    p <- softmax(theta, x, J)$p
-    residual <- y - p*totals
-    do.call(cbind, lapply(nonbase, function(j) x * (optim.weights*residual[, j])))
-  }
-
-  # Exact Hessian of the weighted objective: d x d, negative semidefinite.
-  hessian <- function(theta) {
-    p <- softmax(theta, x, J)$p
-    hess <- matrix(0, nrow = d, ncol = d)
-    for (j in nonbase) {
-      for (h in nonbase) {
-        curvature <- optim.weights*totals*p[, j] * (as.numeric(j == h) - p[, h])
-        hess[blocks[[j-1L]], blocks[[h-1L]]] <- crossprod(x, x*curvature)
-      }
-    }
-    -hess
-  }
+  functions <- modelFunctions(y, x, optim.weights)
+  loglikObs <- functions$loglikObs
+  scoreObs <- functions$scoreObs
+  hessian <- functions$hessian
 
   if (is.null(beta0)) {
     theta.init <- rep(0, d)
@@ -442,56 +466,14 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     warning("The optimiser did not report ordinary convergence: ", opt$message)
   }
 
-  # Joint HC0: H^{-1} sum_i(w_i^2 s_i s_i') H^{-1}; sum scores for CR0 below.
-  # H uses w_i once; scores already include w_i, so their products use w_i^2.
-  # Using optim.weights gives the same covariance: the common scale cancels.
-  bread <- -hessian(theta.hat)
-  if (any(!is.finite(bread))) {
-    stop("The joint weighted Hessian is singular or poorly conditioned; ",
-         "robust covariance estimation is unavailable.")
-  }
-  if (rcond(bread) < 1e-12) {
-    warning("The joint weighted Hessian is poorly conditioned; robust covariance ",
-            "estimation is very unreliable. Try reducing the number of regressors, e.g., ",
-            "through summation or category merging.")
-  }
-  bread.inv <- solve(bread)
-  scores <- scoreObs(theta.hat)
-  # Cluster CR0 uses S_c = sum_{i in c} w_i s_i before forming outer products.
-  if (!is.null(cluster)) scores <- rowsum(scores, cluster, reorder = FALSE)
-  vcov.full <- bread.inv %*% crossprod(scores) %*% bread.inv
-  vcov.full <- (vcov.full + t(vcov.full))/2  # Remove asymmetry due to rounding.
-  dimnames(vcov.full) <- list(param.names, param.names)
-
   model <- softmax(theta.hat, x, J)
   beta <- model$beta
   dimnames(beta) <- list(ynames, xnames)
-
-  vcov <- vector("list", J)
-  names(vcov) <- ynames
-  vcov[[1L]] <- matrix(0, nrow = K, ncol = K, dimnames = list(xnames, xnames))
-  se.mat <- matrix(0, nrow = J, ncol = K, dimnames = list(ynames, xnames))
-  for (j in nonbase) {
-    vcov.j <- vcov.full[blocks[[j-1L]], blocks[[j-1L]], drop = FALSE]
-    dimnames(vcov.j) <- list(xnames, xnames)
-    vcov[[j]] <- vcov.j
-    se.mat[j, ] <- sqrt(pmax(0, diag(vcov.j)))
-  }
-
-  tabout <- lapply(nonbase, function(j) {
-    result <- waldTable(beta[j, ], se.mat[j, ])
-    colnames(result) <- c("Estimate", "Std. Error", "z value", "Pr(>|z|)")
-    rownames(result) <- xnames
-    result
-  })
-  names(tabout) <- ynames[nonbase]
-
   p <- model$p
   dimnames(p) <- list(rownames(y), ynames)
 
-  structure(list(
+  object <- structure(list(
     raw.estimates = theta.hat,
-    estimates = tabout,
     init.val = theta.init,
     baseline = ynames[1L],
     likelihood = opt$maximum*weight.scale,
@@ -504,18 +486,20 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     cluster = cluster,
     n.clusters = n.clusters,
     row.no = row.no,
+    n.original = N0,
     coefficient = beta,
-    vcov = vcov,
-    vcov.full = vcov.full,
-    fitted.values = p
+    fitted.values = p,
+    fit.control = list(method = method, iterlim = iterlim, reltol = reltol, arguments = list(...))
   ), class = "fmlogit")
+  if (boot || se == "boot") object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl)
+  modelInference(object, se = se)
 }
 
 #' Extract the full joint covariance matrix of an fmlogit fit
 #'
 #' @param object An object of class `"fmlogit"`.
 #' @param ... Unused.
-#' @return The full robust joint covariance matrix, excluding the normalised
+#' @return The selected joint covariance matrix, excluding the normalised
 #'   baseline coefficients and retaining covariance blocks between outcomes.
 #' @export
 #' @examples

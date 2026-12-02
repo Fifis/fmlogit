@@ -11,20 +11,29 @@
 #' @param marg.type Either \code{"atmean"} (the default) to evaluate effects at
 #'   the weighted mean of the design values, or \code{"aveacr"} for weighted
 #'   average effects.
-#' @param se Logical; compute simulation-based Krinsky-Robb standard errors?
+#' @param se \code{FALSE} (the default) omits standard errors. \code{TRUE}
+#'   inherits the fitted model's method. Select \code{"HC"} or \code{"CR"}
+#'   for analytical delta-method standard errors, \code{"KR"} for
+#'   Krinsky-Robb simulation, or \code{"boot"} for bootstrap standard errors.
 #' @param varlist Character vector of column names in \code{object$x}, in the
 #'   desired output order. By default, all columns except the first, intercept
 #'   column are selected. Use \code{"(Intercept)"} to select the intercept.
 #' @param at Optional finite numeric vector of length \code{K - 1}, giving the
 #'   non-intercept design values in the order of \code{colnames(object$x)[-1]}.
 #'   Available only with \code{marg.type = "atmean"}.
-#' @param R Number of joint coefficient draws for Krinsky-Robb standard errors;
-#'   an integer of at least two when \code{se = TRUE}. Defaults to 1000.
-#' @param seed Integer seed for the Krinsky--Robb simulation.
-#'   Ignored when \code{se = FALSE}. Defaults to 1.
-#'   Use \code{NULL} to use the current RNG state without
-#'   resetting it. If a seed is supplied, the caller's RNG
-#'   state is restored after the simulation.
+#' @param R Number of joint coefficient draws for \code{se = "KR"}, or requested
+#'   bootstrap replications when no saved bootstrap is available. Defaults to
+#'   1000; must be an integer of at least two for simulation. A saved bootstrap
+#'   always uses all successful replications, regardless of \code{R}.
+#' @param seed Integer simulation seed, or \code{NULL} to use the current RNG
+#'   state. Defaults to 1. A supplied seed preserves the caller's RNG state.
+#' @param cluster Optional cluster identifiers for \code{se = "CR"} or a
+#'   cluster bootstrap, in original or retained row order. Defaults to the
+#'   cluster identifiers saved in the fitted model.
+#' @param parallel Bootstrap parallel mode: \code{"no"}, \code{"multicore"},
+#'   or \code{"snow"}. Passed to \code{boot::boot()}.
+#' @param ncpus Number of bootstrap worker processes.
+#' @param cl Optional cluster used by the \code{"snow"} bootstrap mode.
 #' @param ... Unused additional arguments.
 #'
 #' @details
@@ -48,49 +57,51 @@
 #' interactions, changing one column does not reconstruct the original data
 #' or update related design columns.
 #'
-#' The simulation-based Krinsky-Robb method draws the entire non-baseline
-#' coefficient vector from its estimated joint normal distribution,
-#' \eqn{\theta^{(r)} \sim N(\hat\theta, \widehat{\mathrm{Var}}(\hat\theta))}.
-#' Each draw preserves the baseline normalisation and recomputes the requested
-#' effect using the same design values and observation weights. The ordinary,
-#' unweighted sample covariance across draws estimates the uncertainty in the
-#' effects; simulation draws do not carry survey weights. This uses
-#' \code{object$vcov.full}, including covariance between outcomes and covariates,
-#' and inherits cluster-robust coefficient uncertainty when requested in the fit.
-#' The observed design and weights are treated as fixed. This measures
-#' uncertainty arising from coefficient estimation, rather than the weighted
-#' dispersion of individual effects. It does not include uncertainty in the
-#' covariate distribution, survey stratification, or finite-population corrections.
-#' Draws use a symmetric covariance square root, avoiding arbitrary eigenvector
-#' signs for both positive definite and singular covariance matrices.
-#' Simulations are reproducible by default using \code{seed = 1}.
-#' Supplying an integer seed preserves the caller's RNG
-#' state. Use \code{seed = NULL} to control reproducibility externally via
-#' \code{set.seed()}. Small platform-dependent floating-point differences may
-#' remain. The reported z statistics and two-sided p-values use a normal
-#' approximation.
+#' Analytical standard errors use the exact Jacobian of the requested effects
+#' and the full joint HC0 or CR0 coefficient covariance. Krinsky-Robb draws the
+#' non-baseline coefficient vector jointly from its estimated normal
+#' distribution and uses the ordinary sample covariance of the resulting
+#' effects. It inherits the selected coefficient covariance, including a
+#' bootstrap covariance. Its symmetric covariance square root permits singular
+#' covariance matrices and avoids arbitrary eigenvector signs.
+#'
+#' Bootstrap inference evaluates each successful saved coefficient refit, or
+#' first creates bootstrap refits when none are saved. The design, weights,
+#' evaluation profiles and discrete endpoints are fixed at their original
+#' values for every analytical, Krinsky-Robb and bootstrap calculation. Thus
+#' inference measures coefficient estimation uncertainty conditional on this
+#' evaluation design. It does not estimate uncertainty in the covariate
+#' distribution, survey stratification or finite-population corrections.
+#' A supplied seed preserves the caller's RNG state; use \code{seed = NULL}
+#' to control reproducibility externally. All z statistics and two-sided
+#' p-values use a normal approximation.
 #'
 #' @return An object of class \code{"fmlogit.margins"} with:
 #' \describe{
 #' \item{effects}{A \code{J}-by-selected-covariates matrix of effects.}
-#' \item{se}{A matching matrix of standard errors, present if \code{se = TRUE}.}
+#' \item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
 #' \item{ztable}{A named list of estimate, standard error, z statistic and p-value
-#'   tables, present if \code{se = TRUE}.}
+#'   tables, present when standard errors are requested.}
 #' \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
 #'   matrices, present for \code{marg.type = "aveacr"}.}
 #' \item{weights}{The retained observation weights inherited from the fit.}
 #' \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
-#'   between outcome effects for each selected covariate, present if
-#'   \code{se = TRUE}. These are used for inference on aggregate effects in
+#'   between outcome effects for each selected covariate, present when standard
+#'   errors are requested. These are used for inference on aggregate effects in
 #'   \code{wtp()}.}
-#' \item{R}{The number of simulation draws, or zero if \code{se = FALSE}.}
+#' \item{vcov.full}{Joint effect covariance, ordered by covariate and then outcome.}
+#' \item{jacobian}{Exact effect Jacobian for analytical inference.}
+#' \item{se.method, coefficient.se.method}{Selected effect and coefficient methods.}
+#' \item{R}{Successful bootstrap replications or Krinsky-Robb draws, otherwise zero.}
+#' \item{model, specification}{The fitted model and effect specification, retained
+#'   so a summary can select a different inference method.}
 #' \item{expl}{A brief description of the effects and inference.}
 #' }
 #'
 #' @examples
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
-#' y <- cbind(base = 0.3 + 0.05 * x$income,
-#'            other = 0.7 - 0.05 * x$income)
+#' y <- cbind(base = 0.3 + 0.05*x$income,
+#'            other = 0.7 - 0.05*x$income)
 #' fit <- fmlogit(y, x, print.level = 0)
 #' effects.fmlogit(fit)
 #' effects.fmlogit(fit, effect = "discrete", varlist = "income")
@@ -105,43 +116,44 @@
 #' # Marginal effects at the weighted mean of the covariates
 #' effects.fmlogit(fit)
 #'
-#' # Weighted average marginal effects with standard errors
-#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200, seed = 123)
+#' # Weighted average marginal effects with analytical standard errors
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 #' summary(ame)
 #'
 #' # Discrete effect of changing x1 from its minimum to its maximum,
 #' # holding x2 fixed at zero
-#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = TRUE, R = 200)
+#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR", R = 200)
 #' summary(de)
 #'
 #' # Marginal effects for individual observations
 #' head(ame$marg.list$x1)
 effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
                             marg.type = "atmean", se = FALSE,
-                            varlist = NULL, at = NULL, R = 1000, seed = 1, ...) {
+                            varlist = NULL, at = NULL, R = 1000, seed = 1,
+                            cluster = NULL, parallel = c("no", "multicore", "snow"),
+                            ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
   effect <- match.arg(effect)
   marg.type <- match.arg(marg.type, c("atmean", "aveacr"))
-  if (!is.logical(se) || length(se) != 1L || is.na(se)) {
-    stop("'se' must be TRUE or FALSE.")
+  if (is.logical(se) && length(se) == 1L && !is.na(se)) {
+    has.se <- se
+    requested.method <- NULL
+  } else if (is.character(se) && length(se) == 1L && !is.na(se) &&
+             se %in% c("HC", "CR", "KR", "boot")) {
+    has.se <- TRUE
+    requested.method <- se
+  } else {
+    stop("'se' must be TRUE, FALSE, 'HC', 'CR', 'KR', or 'boot'.")
   }
-  if (se && (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
-             R < 2 || R != floor(R) || R > .Machine$integer.max)) {
-    stop("'R' must be an integer of at least two when 'se = TRUE'.")
-  }
-  if (se && !is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
-       seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
-    stop("'seed' must be an integer or NULL.")
-  }
+  original.at <- at
 
-  # Match fmlogit(): x is N x K with the intercept first; y is N x J.
-  # theta.hat stacks K coefficients for each non-baseline outcome (j = 2, ..., J).
+  # theta stacks K coefficients for each non-baseline outcome, j = 2, ..., J.
   x <- object$x
   y <- object$y
   N <- nrow(y)
   J <- ncol(y)
   K <- ncol(x)
-  d <- K * (J-1L)
+  d <- K*(J-1L)
   theta.hat <- object$raw.estimates
   if (!is.matrix(x) || !is.numeric(x) || nrow(x) != N || K < 1L ||
       any(!is.finite(x)) || any(x[, 1L] != 1) ||
@@ -150,7 +162,6 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   }
   weights <- fitWeights(object)
   positive <- weights > 0
-
   xnames <- colnames(x)
   ynames <- colnames(y)
   if (is.null(varlist)) varlist <- xnames[-1L]
@@ -182,93 +193,156 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     x.eval <- matrix(c(1, at), nrow = 1L, dimnames = list(NULL, xnames))
   }
   eval.weights <- if (marg.type == "aveacr") weights else 1
+  eval.weights <- eval.weights/max(eval.weights)
+  eval.weights <- eval.weights/sum(eval.weights)
+  endpoints <- if (effect == "discrete") {
+    lapply(var.col.no, function(k) range(x[positive, k]))
+  } else NULL
 
-  # Evaluate the same statistic for the fitted coefficients and each simulated draw.
-  evaluate <- function(theta, keep = FALSE) {
-    effects.mat <- matrix(NA_real_, nrow = J, ncol = n.vars, dimnames = list(ynames, varlist))
+  # All methods evaluate the same statistic at the original design and weights.
+  evaluate <- function(theta, keep = FALSE, derivatives = FALSE) {
+    effects.mat <- matrix(NA_real_, J, n.vars, dimnames = list(ynames, varlist))
     marg.list <- if (keep) stats::setNames(vector("list", n.vars), varlist) else NULL
+    jacobian <- if (derivatives) matrix(0, J*n.vars, d) else NULL
     if (effect == "marginal") {
-      # p_ij = exp(x_i' beta_j) / sum_h exp(x_i' beta_h), beta_1 = 0.
-      # Use the estimator's softmax calculation to avoid numerical overflow.
       model <- softmax(theta, x.eval, J)
       p <- model$p
       beta <- model$beta
     }
-    for (k in var.col.no) {
+    for (v in seq_len(n.vars)) {
+      k <- var.col.no[v]
+      block <- seq_len(J) + (v-1L)*J
       if (effect == "marginal") {
-        # dp_ij/dx_ik = p_ij (beta_jk - sum_h p_ih beta_hk).
         beta.k <- beta[, k]
         beta.bar <- as.vector(p %*% beta.k)
-        marg.mat <- sweep(p, 2L, beta.k, FUN = "*") - p*beta.bar
+        centered <- matrix(beta.k, nrow(p), J, byrow = TRUE) - beta.bar
+        marg.mat <- p*centered
+        if (derivatives) {
+          for (l in seq.int(2L, J)) {
+            # d m_jk/d beta_lq = x_q p_j[(1{j=l}-p_l)(beta_jk-beta.bar)
+            #   - p_l(beta_lk-beta.bar)] + 1{k=q}p_j(1{j=l}-p_l).
+            a <- -marg.mat*p[, l] - p*(p[, l]*centered[, l])
+            a[, l] <- a[, l] + marg.mat[, l]
+            b <- -p*p[, l]
+            b[, l] <- b[, l] + p[, l]
+            jac.block <- t(crossprod(x.eval, a*eval.weights))
+            jac.block[, k] <- jac.block[, k] + colSums(b*eval.weights)
+            columns <- seq_len(K) + (l-2L)*K
+            jacobian[block, columns] <- jac.block
+          }
+        }
       } else {
-        # Use the minimum and maximum among observations with positive weights.
-        # Delta_ijk = p_j(x_i with x_ik = max x_k) - p_j(x_i with x_ik = min x_k).
         x.min <- x.max <- x.eval
-        x.min[, k] <- min(x[positive, k])
-        x.max[, k] <- max(x[positive, k])
-        marg.mat <- softmax(theta, x.max, J)$p - softmax(theta, x.min, J)$p
+        x.min[, k] <- endpoints[[v]][1L]
+        x.max[, k] <- endpoints[[v]][2L]
+        p.min <- softmax(theta, x.min, J)$p
+        p.max <- softmax(theta, x.max, J)$p
+        marg.mat <- p.max - p.min
+        if (derivatives) {
+          for (l in seq.int(2L, J)) {
+            # d p_j/d beta_lq = p_j(1{j=l}-p_l)x_q at each endpoint.
+            a.min <- -p.min*p.min[, l]
+            a.max <- -p.max*p.max[, l]
+            a.min[, l] <- a.min[, l] + p.min[, l]
+            a.max[, l] <- a.max[, l] + p.max[, l]
+            columns <- seq_len(K) + (l-2L)*K
+            jacobian[block, columns] <- t(crossprod(x.max, a.max*eval.weights) -
+                                         crossprod(x.min, a.min*eval.weights))
+          }
+        }
       }
       dimnames(marg.mat) <- list(rownames(x.eval), ynames)
-      # AME_jk = sum_i w_i m_ijk / sum_i w_i; a single profile has one row.
-      effects.mat[, xnames[k]] <- weightedColMeans(marg.mat, eval.weights)
-      if (keep) marg.list[[xnames[k]]] <- marg.mat
+      effects.mat[, v] <- colSums(marg.mat*eval.weights)
+      if (keep) marg.list[[v]] <- marg.mat
     }
-    list(effects = effects.mat, marg.list = marg.list)
+    list(effects = effects.mat, marg.list = marg.list, jacobian = jacobian)
   }
 
-  result <- evaluate(theta.hat, keep = marg.type == "aveacr")
-  outlist <- list(effects = result$effects, weights = weights)
-  if (se) {
-    vcov.full <- object$vcov.full
-    if (!is.matrix(vcov.full) || !is.numeric(vcov.full) ||
-        !identical(dim(vcov.full), c(d, d)) || any(!is.finite(vcov.full)) ||
-        !isSymmetric(vcov.full, tol = 1e-8)) {
+  se.method <- "none"
+  if (has.se) {
+    object <- modelInference(object,
+      se = if (identical(requested.method, "KR")) NULL else requested.method,
+      cluster = cluster, R = R, seed = seed, parallel = parallel, ncpus = ncpus, cl = cl)
+    se.method <- if (is.null(requested.method)) object$se.method else requested.method
+  }
+  analytical <- se.method %in% c("HC", "CR")
+  result <- evaluate(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
+  outlist <- list(effects = result$effects, se = NULL, weights = weights)
+  draws <- 0L
+  if (has.se) {
+    coefficient.vcov <- object$vcov.full
+    if (!is.matrix(coefficient.vcov) || !is.numeric(coefficient.vcov) ||
+        !identical(dim(coefficient.vcov), c(d, d)) || any(!is.finite(coefficient.vcov)) ||
+        !isSymmetric(coefficient.vcov, tol = 1e-8)) {
       stop("'object$vcov.full' must be a finite, symmetric d-by-d joint covariance matrix.")
     }
-    vcov.full <- (vcov.full + t(vcov.full))/2
-    eigen.vcov <- eigen(vcov.full, symmetric = TRUE)
-    tol <- 1e-8*max(abs(eigen.vcov$values))
-    if (any(eigen.vcov$values < -tol)) {
-      stop("The joint covariance matrix must be positive semidefinite.")
-    }
-    # Q sqrt(lambda) Q' is unaffected by eigenvector signs and also permits singularity.
-    # Set negative eigenvalues to zero only when they are small enough to reflect rounding.
-    root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
-    root <- tcrossprod(root, eigen.vcov$vectors)
-
-    # Simulation-based Krinsky-Robb inference:
-    # theta^(r) = theta.hat + root z^(r), z^(r) ~ N(0, I_d)
-    # Joint draws retain covariance between all coefficients and keep beta_1 = 0
-    if (!is.null(seed)) {
-      # Preserve the caller's random-number generator state
-      has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-      if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-      on.exit({
-        if (has.seed) {
-          assign(".Random.seed", old.seed, envir = .GlobalEnv)
-        } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-          rm(".Random.seed", envir = .GlobalEnv)
+    coefficient.vcov <- (coefficient.vcov + t(coefficient.vcov))/2
+    if (analytical) {
+      effect.vcov <- result$jacobian %*% coefficient.vcov %*% t(result$jacobian)
+      effect.vcov <- (effect.vcov + t(effect.vcov))/2
+      outlist$jacobian <- result$jacobian
+    } else {
+      if (se.method == "KR") {
+        if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
+            R < 2 || R != floor(R) || R > .Machine$integer.max) {
+          stop("'R' must be an integer of at least two for Krinsky-Robb inference.")
         }
-      }, add = TRUE)
-      set.seed(seed)
+        if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+            seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
+          stop("'seed' must be an integer or NULL.")
+        }
+        eigen.vcov <- eigen(coefficient.vcov, symmetric = TRUE)
+        tol <- 1e-8*max(abs(eigen.vcov$values))
+        if (any(eigen.vcov$values < -tol)) {
+          stop("The joint covariance matrix must be positive semidefinite.")
+        }
+        # Q sqrt(lambda) Q' permits singularity and is invariant to eigenvector signs.
+        root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
+        root <- tcrossprod(root, eigen.vcov$vectors)
+        if (!is.null(seed)) {
+          has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+          if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+          on.exit({
+            if (has.seed) {
+              assign(".Random.seed", old.seed, envir = .GlobalEnv)
+            } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+              rm(".Random.seed", envir = .GlobalEnv)
+            }
+          }, add = TRUE)
+          set.seed(seed)
+        }
+        theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root),
+                              2L, theta.hat, FUN = "+")
+      } else if (se.method == "boot") {
+        theta.draws <- object$bootstrap$estimates
+        if (!is.matrix(theta.draws) || !is.numeric(theta.draws) ||
+            ncol(theta.draws) != d || nrow(theta.draws) < 2L || any(!is.finite(theta.draws))) {
+          stop("'object$bootstrap$estimates' must contain at least two finite coefficient draws.")
+        }
+      } else {
+        stop("Unrecognised coefficient inference method in 'object'.")
+      }
+      draws <- nrow(theta.draws)
+      marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
+      for (r in seq_len(draws)) marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+      # Observation weights have already entered each effect. Draws use ordinary covariance.
+      effect.vcov <- stats::cov(marg.draws)
     }
-    theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root), 2L, theta.hat, FUN = "+")
-
-    marg.draws <- matrix(NA_real_, nrow = R, ncol = length(outlist$effects))
-    for (r in seq_len(R)) {
-      marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+    effect.names <- unlist(lapply(varlist, function(variable) paste(ynames, variable, sep = ":")),
+                            use.names = FALSE)
+    dimnames(effect.vcov) <- list(effect.names, effect.names)
+    if (analytical) {
+      dimnames(outlist$jacobian) <- list(effect.names, colnames(coefficient.vcov))
     }
-    # Each draw has already used the observation weights. The draws are independent
-    # and identically distributed, so use ordinary covariance (denominator R - 1).
-    cov.list <- lapply(seq_len(n.vars), function(k) {
-      block <- seq_len(J) + (k-1L)*J
-      vcov.k <- stats::cov(marg.draws[, block, drop = FALSE])
+    cov.list <- lapply(seq_len(n.vars), function(v) {
+      block <- seq_len(J) + (v-1L)*J
+      vcov.k <- effect.vcov[block, block, drop = FALSE]
       dimnames(vcov.k) <- list(ynames, ynames)
       vcov.k
     })
     names(cov.list) <- varlist
-    se.mat <- vapply(cov.list, function(vcov.k) sqrt(pmax(0, diag(vcov.k))), numeric(J))
-    dimnames(se.mat) <- dimnames(outlist$effects)
+    se.mat <- matrix(sqrt(pmax(0, diag(effect.vcov))), J, n.vars,
+                     dimnames = dimnames(outlist$effects))
     tabout <- lapply(varlist, function(variable) {
       waldTable(outlist$effects[, variable], se.mat[, variable])
     })
@@ -276,12 +350,21 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     outlist$se <- se.mat
     outlist$ztable <- tabout
     outlist$cov.list <- cov.list
+    outlist$vcov.full <- effect.vcov
   }
   if (marg.type == "aveacr") outlist$marg.list <- result$marg.list
-  outlist$R <- if (se) R else 0
-  outlist$expl <- paste(
-    effect, "effect", marg.type.out,
-    if (se) "Krinsky-Robb standard error calculated" else "standard error not computed"
-  )
+  outlist$R <- draws
+  outlist$se.method <- se.method
+  outlist$coefficient.se.method <- object$se.method
+  outlist$model <- object
+  outlist$specification <- list(effect = effect, marg.type = marg.type,
+                                varlist = varlist, at = original.at)
+  inference.out <- switch(se.method,
+    HC = "analytical HC standard error calculated",
+    CR = "analytical CR standard error calculated",
+    KR = "Krinsky-Robb standard error calculated",
+    boot = "bootstrap standard error calculated",
+    "standard error not computed")
+  outlist$expl <- paste(effect, "effect", marg.type.out, inference.out)
   structure(outlist, class = "fmlogit.margins")
 }

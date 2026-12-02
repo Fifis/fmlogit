@@ -16,6 +16,10 @@
 #' @return An object of class \code{"fmlogit.wtp"} containing \code{wtp}, the
 #'   aggregate effects with standard errors and tests where available; and,
 #'   optionally, \code{wtp.obs}, the aggregate effects for each observation.
+#'   The selected inference method is recorded in \code{se.method};
+#'   \code{cov.list} retains the selected outcome-effect covariance matrices.
+#'   Where the input stores their full joint covariance, \code{vcov.full}
+#'   contains the joint covariance of the aggregate effects.
 #' @details
 #' Let \eqn{p_j(x)} be the fitted share of outcome \eqn{j}, and let \eqn{v_j}
 #' be its supplied value. The mean value and the effect of covariate \eqn{k} are
@@ -117,7 +121,7 @@
 #' \subsection{Uncertainty}{
 #' When effect SEs are available, the aggregate variance is
 #' \eqn{\mathrm{Var}(a_k) = v'\mathrm{Cov}(m_k)v}, using the joint outcome-effect
-#' covariance from Krinsky-Robb draws in \code{object$cov.list}. This retains
+#' covariance from the selected inference method in \code{object$cov.list}. This retains
 #' covariance between outcomes while holding the observed design and weights fixed.
 #' Outcome effects sum to zero and should not be treated as independent when
 #' combining their standard errors. Uncertainty in the supplied values is not
@@ -216,7 +220,8 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   effects.mat <- object$effects[, var.col.no, drop = FALSE]
   wtp.mean <- values %*% effects.mat
 
-  if (object$R > 0) {
+  has.se <- !is.null(object$cov.list) || !is.null(object[["se"]]) || !is.null(object$ztable)
+  if (has.se) {
     if (is.null(object$cov.list)) {
       stop("Outcome-effect covariance is unavailable; recompute margins with effects.fmlogit(..., se = TRUE).")
     }
@@ -242,5 +247,19 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   }
   outlist <- list(wtp = tabout)
   if (indv.obs) outlist$wtp.obs <- wtp.mat
+  outlist$se.method <- object$se.method
+  if (is.null(outlist$se.method)) outlist$se.method <- if (has.se) "KR" else "none"
+  if (has.se) {
+    outlist$cov.list <- object$cov.list[varlist]
+    if (!is.null(object$vcov.full)) {
+      map <- matrix(0, nrow = n.vars, ncol = J*length(xnames))
+      for (k in seq_len(n.vars)) map[k, seq_len(J) + (var.col.no[k]-1L)*J] <- values
+      outlist$vcov.full <- map %*% object$vcov.full %*% t(map)
+      dimnames(outlist$vcov.full) <- list(varlist, varlist)
+    }
+  }
+  outlist$coefficient.se.method <- object$coefficient.se.method
+  outlist$R <- object$R
+  outlist$n.clusters <- object$n.clusters
   return(structure(outlist, class = "fmlogit.wtp"))
 }

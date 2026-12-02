@@ -3,8 +3,8 @@
 - Compare functionality with Stata's [fmlogit](https://maartenbuis.nl/software/fmlogit.html), add missing features
 - Test and improve the plotting codes; implement plotting methods for objects
 - Implement finite-sample corrections of HC0 and CR0; add an option to select HC0 or HC1
-- Implement jack-knife and bootstrap for standard errors (slow)
-- Think about parallelisation to speed up calculations for large data sets
+- Implement jack-knife standard errors (slow)
+- This about parallelilising estimation for large data sets (when convergence is slow)
 - Create a summary method for the fit to display a table and diagnostics, like `summary.glm()`;
   print methods are arguably even more important
 - Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
@@ -15,6 +15,16 @@
   lagging behind the developments) and the main README
 - DEV: Check the release with `todor::todor_package()`, `lintr::lint_package()`, `R CMD check --as-cran`,
   and `goodpractice::gp(checks = goodpractice::all_checks()[!grepl("^lintr", goodpractice::all_checks())])`
+
+# fmlogit 3.1.0
+
+* Feature: packaged `citybudget` data and added an example reproducing the published Stata numerical reference
+* Feature: added analytical delta-method standard errors for partial effects using the exact Jacobian and joint HC0 or CR0 covariance
+* Feature: added row and whole-cluster pairs bootstraps, with saved refits shared by coefficient and partial-effect inference
+* Feature: added `boot = TRUE` to save bootstrap refits independently of the selected coefficient standard errors; `se = "boot"` saves and selects bootstrap inference
+* Feature: added inference-method overrides to coefficient and partial-effect summaries, including replacement cluster identifiers
+* Feature: added native `boot` parallel controls (`parallel`, `ncpus`, and `cl`) and bootstrap seeds that preserve the caller's random-number generator state
+* Breaking: `effects.fmlogit(se = TRUE)` now inherits the fitted model's inference method; use `se = "KR"` for Krinsky–Robb simulation
 
 # fmlogit 3.0.0
 

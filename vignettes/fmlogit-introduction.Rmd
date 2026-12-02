@@ -299,7 +299,7 @@ individual aggregates, and plotted points.
 Let $a_k(\theta)$ be the $J$-vector of requested outcome effects for
 covariate $k$: either weighted average effects or effects at a reference
 profile. Conditional on the observed design and weights, the delta
-method would approximate its covariance by
+method approximates its covariance by
 \[
 \mathrm{Var}\{a_k(\hat\theta)\mid x,w\}
 \approx D_k\,\widehat{\mathrm{Var}}(\hat\theta)\,D_k',
@@ -309,12 +309,25 @@ For average effects, the derivative is also a weighted average, with
 $m_{ik}$ collecting the effects across outcomes:
 $D_k=\sum_i\alpha_i\,\partial m_{ik}(\theta)/\partial\theta'$,
 evaluated at $\hat\theta$. For effects at the mean, the weighted profile
-is held fixed when differentiating. The delta method is given here to
-explain how coefficient uncertainty affects the results; the package computes
-the covariance of effects by simulation instead.
+is held fixed when differentiating. The package computes this Jacobian
+analytically for marginal and discrete effects, retaining covariance across
+all selected covariates and outcomes.
 
-With `se = TRUE`, `effects.fmlogit()` uses the simulation-based
-**Krinsky--Robb method**. For each simulation index $r = 1,\ldots,R$, it draws
+With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
+method: analytical HC0 without clusters or CR0 with clusters by default,
+and bootstrap inference when selected in the fit. Use `se = "HC"` or
+`"CR"` to choose an analytical coefficient covariance explicitly.
+For example, after fitting `fit`, calculate weighted average effects and
+compare their inference without changing the saved object:
+
+```r
+ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
+summary(ame, se = "HC")
+summary(ame, se = "KR", R = 1000, seed = 123)
+```
+
+Select the simulation-based **Krinsky--Robb method** with `se = "KR"`.
+For each simulation index $r = 1,\ldots,R$, it draws
 \[
 \theta^{(r)} \sim
 N\!\left(\hat\theta,\widehat{\mathrm{Var}}(\hat\theta)\right),
@@ -325,8 +338,8 @@ For effects at the mean, every draw uses the same weighted mean profile
 or the same explicit `at` values. The first outcome's coefficients remain
 zero in every draw.
 
-The coefficient covariance is the fitted HC0 or clustered CR0 matrix,
-as appropriate. All valid positive semidefinite matrices use their
+The coefficient covariance is the fitted HC0, clustered CR0, or bootstrap
+matrix, as appropriate. All valid positive semidefinite matrices use their
 principal symmetric square root, obtained from the eigenvalue
 decomposition. This root is unchanged by eigenvector sign changes or a
 different basis within an equal-eigenvalue subspace. Using the same
@@ -348,26 +361,64 @@ observations inside each draw's effect calculation, not to the draws
 themselves. Reported point estimates remain $a_k(\hat\theta)$, rather
 than the simulation mean.
 
-Drawing the entire coefficient vector at once preserves covariance
-across outcomes and covariates. The package retains each $J$-by-$J$
-outcome covariance block $C_k$ in `cov.list`. Separate blocks are retained
-for each selected covariate; the output does not contain a covariance
-matrix for arbitrary contrasts between effects of different covariates.
+For bootstrap inference, `fmlogit()` samples rows uniformly with replacement,
+or whole clusters when identifiers are supplied, carrying their original
+weights. The weights are not resampling probabilities. It refits the same
+design columns and computes the ordinary sample covariance of successful
+coefficient estimates. Failed or non-convergent refits are omitted with a
+warning, and at least two successful refits are required. Setting
+`boot = TRUE` saves these refits while retaining the selected coefficient
+standard errors; `se = "boot"` both saves and selects bootstrap inference.
 
-This method relies on an estimated asymptotic normal distribution, rather
-than a known finite-sample distribution. It holds the observed design and
-weights, or chosen profile, fixed. Inference for a population-average effect
+```r
+fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster,
+                   boot = TRUE, R = 999, seed = 123, print.level = 0)
+summary(fit.boot, se = "boot")
+ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr", se = "boot")
+summary(ame.boot)
+```
+
+`fit.boot$bootstrap` contains successful `estimates`, a logical `success`
+vector for attempted refits, `units` mapping resampling units to retained
+rows, and a native `boot` object in `result`. The last column of `result$t`
+contains convergence codes, and `boot::boot.array(..., indices = TRUE)`
+recovers sampled unit indices. Bootstrap effect inference evaluates all successful saved
+coefficient refits on the original design. The observation weights,
+weighted mean profiles, explicit `at` values, and discrete endpoints remain
+fixed; they are not recomputed from each resample. Saved refits are reused
+regardless of the later `R` argument, avoiding repeated optimisation.
+
+Bootstrap controls follow `boot::boot()`: `parallel = "no"`, `"multicore"`,
+or `"snow"`, with `ncpus` and an optional `cl` for snow workers. Adding
+`parallel = "snow", ncpus = 2` to the fit above uses two processes, including
+on Windows; multicore operation is unavailable on Windows. The same controls
+are accepted when effects or summaries first request a bootstrap.
+
+Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`; margins
+summaries also accept `"KR"`. Overrides return a new summary without
+changing the input object. Replacement cluster identifiers can follow the
+original or retained row order. A bootstrap computed only for a summary
+is retained in `attr(result, "bootstrap")`; save it in the initial fit
+with `boot = TRUE` to share refits across later calculations.
+
+All methods retain covariance across outcomes and covariates. The package
+stores each $J$-by-$J$ outcome covariance block $C_k$ in `cov.list`, and
+the joint covariance across all selected effects in `vcov.full`.
+
+Krinsky--Robb relies on an estimated asymptotic normal distribution, rather
+than a known finite-sample distribution. All three methods hold the observed
+design and weights, or chosen profile, fixed. Inference for a population-average effect
 may also need to allow for uncertainty in the covariate distribution, as
 explained below.
 
-Reported $z$ statistics divide the point estimate by its simulated standard
+Reported $z$ statistics divide the point estimate by its selected standard
 error; two-sided p-values use the standard normal approximation. Wald
 intervals, such as the estimate plus or minus 1.96 standard errors,
-use this same approximation. The package does not report simulation
-percentile intervals. The delta method also supports standard errors,
-intervals, and hypothesis tests; Krinsky--Robb is an alternative
-approximation. Mullahy (2015) additionally illustrates bootstrap inference.
-Use `set.seed()` for reproducibility and increase `R` when simulation
+use this same approximation. The package does not report percentile or
+bootstrap-t intervals. Mullahy (2015) additionally illustrates bootstrap
+inference. For simulations, `seed = 1` is the default and preserves the
+caller's random-number generator state. Use `seed = NULL` with `set.seed()`
+to control simulations externally, and increase `R` when Monte Carlo
 variation is appreciable.
 
 ## Aggregates using supplied values
@@ -382,8 +433,8 @@ aggregate effect for covariate $k$ and its conditional variance are
 \[
 b_k = v'a_k(\hat\theta), \quad \widehat{\mathrm{Var}}(b_k\mid x,w) = v'C_kv.
 \]
-`wtp()` uses the covariance block in `cov.list`, calculated from the same
-joint coefficient draws as the effect standard errors. It retains covariance
+`wtp()` uses the covariance block in `cov.list` from the selected inference
+method. It retains covariance
 between outcome effects, rather than adding their variances separately. Optional
 bars in fitted-model plots use this same calculation. Both calculations
 treat the category values as fixed.
@@ -420,15 +471,17 @@ errors are correlated. In particular,
 Replacing this expression by a weighted variance of individual effects,
 or by that variance divided by a sample size, would discard the shared
 coefficient uncertainty. Recomputing the whole weighted average in every
-Krinsky--Robb draw accounts for these covariances automatically.
+Krinsky--Robb or bootstrap coefficient draw accounts for these covariances
+automatically; the analytical Jacobian also retains them.
 
 ## A fixed sample distribution and a population distribution
 
 The package reports coefficient uncertainty for effects evaluated over
 the observed weighted covariate distribution. That is a conditional
 calculation: the profiles, weights, and automatic endpoints are held
-fixed across coefficient draws. With valid sampling weights the point
-estimate can also represent a population-average effect. Uncertainty for
+fixed in analytical calculations and across coefficient draws. With valid
+sampling weights the point estimate can also represent a population-average
+effect. Uncertainty for
 that population target generally has an additional contribution because
 the covariate distribution was itself sampled.
 
@@ -437,8 +490,8 @@ covariates from varying coefficients while holding the evaluation
 profiles fixed. The [Stata margins manual](https://www.stata.com/manuals/rmargins.pdf)
 similarly distinguishes conditional covariance from its
 `vce(unconditional)` calculation. `fmlogit` implements the former
-interpretation with Krinsky--Robb simulation; it does not implement
-unconditional effect covariance.
+interpretation with analytical, Krinsky--Robb, and bootstrap inference;
+it does not implement unconditional effect covariance.
 
 For a compact illustration, consider marginal effects or discrete effects
 with prespecified endpoints. Suppose observations, including their known
