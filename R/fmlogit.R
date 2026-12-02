@@ -263,7 +263,7 @@ initEst <- function(y, x, weights = NULL) {
 #'
 #' Bootstrap inference samples observations uniformly with replacement, or
 #' samples whole clusters when cluster identifiers are supplied. Original
-#' observation weights travel with the sampled rows; they are not sampling
+#' observation weights travel with the sampled rows; they are not treated as sampling
 #' probabilities. Each refit uses the original design columns and the fitted
 #' coefficients as starting values. Failed or non-convergent refits are counted
 #' and omitted with a warning; at least two successful refits are required.

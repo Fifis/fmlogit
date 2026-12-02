@@ -419,7 +419,7 @@ First, calculate the continuous marginal effects with cluster-robust inference:
 ```r
 ame <- effects.fmlogit(
   fit.cluster, effect = "marginal", marg.type = "aveacr",
-  varlist = "income", se = TRUE, R = 1000, seed = 123
+  varlist = "income", se = "KR", R = 1000, seed = 123
 )
 summary(ame)
 ```
@@ -468,7 +468,7 @@ and 2 at income 4, with `urban1` fixed at zero:
 
 ```r
 summary(effects.fmlogit(fit.cluster, effect = "discrete", varlist = "urban2",
-                        at = c(4, 0, 0), se = TRUE))
+                        at = c(4, 0, 0), se = "KR"))
 ```
 
 ```
@@ -556,9 +556,7 @@ png("man/figures/average-marginal-effects.png", 600, 450, type = "cairo")
 plot(ame, x.data = fit.cluster$x, against.x = "income", group = x$urban)
 dev.off()
 
-plot.data <- plot(
-  ame, x.data = fit.cluster$x, against.x = "income", plot.show = FALSE
-)
+plot.data <- plot(ame, x.data = fit.cluster$x, against.x = "income", plot.show = FALSE)
 head(plot.data$effects)
 ```
 
@@ -586,45 +584,141 @@ values; the package does not multiply them by their observation weights.
 
 ### Standard errors for partial effects
 
-With `se = TRUE`, the package uses the simulation-based **Krinsky–Robb
-method**. It draws the entire non-baseline coefficient vector from an
-estimated joint normal distribution using `vcov(fit)` and recomputes the
+With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
+method. The default HC0 or clustered CR0 covariance is propagated through
+the exact effect Jacobian by the analytical delta method. Select `"HC"`
+or `"CR"` explicitly to choose either covariance:
+
+```r
+ame.delta <- effects.fmlogit(fit.cluster, marg.type = "aveacr",
+                            varlist = "income", se = TRUE)
+summary(ame.delta, se = "HC")
+```
+
+```
+       home               travel               other              
+income "0.00505(0.00389)" "-0.111(0.00268)***" "0.106(0.00312)***"
+"marginal effect weighted average across observations, analytical HC standard error calculated"
+```
+
+```r
+summary(fit, se = "CR", cluster = cluster)
+```
+
+```
+$estimates
+            travel              other             
+(Intercept) "1.18(0.171)***"    "-1.06(0.362)**"  
+income      "-0.539(0.0443)***" "0.467(0.0927)***"
+urban1      "0.871(0.241)***"   "-0.596(0.244)*"  
+urban2      "0.537(0.168)**"    "-1.13(0.376)**"  
+
+$N
+[1] "N=100"
+
+$llf
+[1] "quasi-log-likelihood=-304.17"
+
+$baseline
+[1] "Baseline outcome: home"
+
+```
+
+Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`;
+partial-effect summaries also accept `"KR"`. These overrides return a new
+summary without changing the input object. Replacement cluster identifiers
+can follow either the original or retained rows.
+
+To save a single bootstrap for coefficient and effect inference, use
+`boot = TRUE` in the initial fit. This leaves its selected standard errors
+unchanged; `se = "boot"` both saves and selects bootstrap inference.
+
+```r
+# In real applications, R = 1000 is recommended
+# The following example takes ~10 seconds to run
+fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster,
+                   boot = TRUE, R = 10, seed = 123, print.level = 0)
+summary(fit.boot, se = "boot")
+```
+
+```
+            travel             other             
+(Intercept) "1.18(0.179)***"   "-1.06(0.29)***"  
+income      "-0.539(0.075)***" "0.467(0.0712)***"
+urban1      "0.871(0.21)***"   "-0.596(0.131)***"
+urban2      "0.537(0.3)."      "-1.13(0.445)*"  
+``` 
+
+```r
+ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr",
+                           varlist = "income", se = "boot")
+summary(ame.boot)
+```
+
+```
+$estimates
+       home               travel               other              
+income "0.00505(0.00544)" "-0.111(0.00519)***" "0.106(0.00549)***"
+
+$expl
+[1] "marginal effect weighted average across observations, bootstrap standard error calculated"
+```
+
+The pairs bootstrap samples rows uniformly with replacement, or whole
+clusters when identifiers are supplied, carrying their original weights.
+It uses the sample covariance of successful coefficient refits. Failed or
+non-convergent refits are omitted with a warning; at least two must succeed.
+`fit.boot$bootstrap` saves successful `estimates`, a logical `success`
+vector for all attempts, the resampling `units`, and the native `boot`
+object in `result`. Its final `result$t` column records convergence codes;
+`boot::boot.array(fit.boot$bootstrap$result, indices = TRUE)` recovers sampled unit indices.
+Effects reuse all successful saved coefficients regardless of their `R`
+argument, so repeated summaries need no new optimisation. Their evaluation
+design, weights, weighted means, explicit profiles, and discrete endpoints
+stay fixed at the original values.
+
+The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus
+`ncpus` and an optional `cl` for snow workers, as in `boot::boot()`. For
+example, add `parallel = "snow", ncpus = 2` to the fit above to use two
+processes, including on Windows; multi-core operation is unavailable there.
+These controls also apply when effects or summaries first request a bootstrap.
+
+The printed examples above select the simulation-based **Krinsky–Robb
+method** explicitly with `se = "KR"`. It draws the entire non-baseline
+coefficient vector from an estimated joint normal distribution using
+`vcov(fit)` and recomputes the
 requested effects for each draw using the same fixed observation weights.
 The ordinary sample standard deviation across these equally likely draws
 is the SE. Observation weights apply within each effect calculation;
 they are not weights for the simulation draws.
 
-When the fit uses `cluster`, these draws use the clustered coefficient
+With the default clustered fit, these draws use the clustered coefficient
 covariance; the coefficient covariance itself is calculated analytically.
-All valid positive semidefinite matrices use their principal symmetric
+All valid positive semi-definite matrices use their principal symmetric
 square root, avoiding arbitrary eigenvector signs or bases. Using the
 same construction throughout also avoids switching methods near
 singularity. Small numerical differences between platforms may remain.
 
-Drawing the coefficients jointly preserves their covariance across
-outcomes and covariates. `ame$cov.list` stores a `J`-by-`J` covariance
-matrix of the outcome effects for each selected covariate, and
+All three methods preserve covariance across outcomes and covariates.
+`ame$cov.list` stores a `J`-by-`J` covariance matrix of the outcome effects
+for each selected covariate, and
 `ame$weights` retains the observation weights used for averaging.
 
 These SEs describe coefficient uncertainty while holding the observed
 covariates and weights, or the chosen reference profile, fixed. They do
 not describe the spread of individual effects across the sample. They
-rely on an asymptotic normal approximation. Set a seed for reproducibility
-and increase `R` if Monte Carlo variation is appreciable in the application.
-`effects.fmlogit()` uses `seed = 1` by default, so its simulations are
+use normal Wald tests. For bootstrap or Krinsky--Robb simulation, set a seed
+for reproducibility and increase `R` if Monte Carlo variation is appreciable.
+The default is `seed = 1`, so these simulations are
 reproducible without changing the caller's random-number generator state.
 Use `seed = NULL` to control the simulation externally with `set.seed()`.
 
-The reported z statistics divide each effect estimate by its simulated
+The reported z statistics divide each effect estimate by its selected
 SE; p-values use the standard normal distribution. Approximate 95% Wald
 intervals can be formed as the estimate plus or minus 1.96 SEs. These are
-different from taking percentiles of the simulated effects.
-
-The delta method also supports SEs, confidence intervals, and hypothesis
-tests; Wulff uses it in his examples. Mullahy illustrates bootstrap
-inference for average partial effects. These are alternative ways to
-assess uncertainty. The package currently implements Krinsky–Robb SEs for
-partial effects.
+different from percentile or bootstrap-t intervals, which the package does
+not report. Wulff uses the delta method in his examples; Mullahy illustrates
+bootstrap inference for average partial effects.
 
 ### Weighted aggregates of effects
 
@@ -651,7 +745,7 @@ summary(valued_change)  # income -0.58(0.0427)***
 png("man/figures/weighted-aggregate.png", 400, 300, type = "cairo")
 curve <- plot(
   fit.cluster, wtp.vec = values, varlist = "income", against = "income",
-  effect = "marginal", t = 40, se = TRUE, R = 200
+  effect = "marginal", t = 40, se = TRUE
 )
 dev.off()
 ```
@@ -670,7 +764,7 @@ indicators describe a synthetic reference profile rather than an actual
 category.
 
 When effect SEs are available, `wtp()` uses the joint outcome covariance
-from the same Krinsky–Robb draws: for values $v$ and effect covariance
+from the selected inference method: for values $v$ and effect covariance
 $C_k$, the aggregate variance is $v'C_kv$. Optional plot bars use the same
 calculation. This retains the covariance required by the adding-up
 constraint. If all categories have the same value, reallocating shares
