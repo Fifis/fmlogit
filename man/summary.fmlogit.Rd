@@ -57,7 +57,7 @@
   ...
 )
 
-\method{print}{summary.fmlogit}(x, ...)
+\method{print}{summary.fmlogit}(x, digits = NULL, signif.stars = getOption("show.signif.stars"), ...)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}, \code{"fmlogit.margins"},
@@ -67,16 +67,20 @@ or \code{"fmlogit.wtp"}.}
 Defaults to all available covariates. Unrecognised names are omitted
 with a warning.}
 
-\item{sepline}{Show estimates and their standard errors on separate rows?}
+\item{sepline}{Show estimates and their standard errors on separate rows
+in the legacy formatted table?}
 
-\item{digits}{Number of significant digits; defaults to three.}
+\item{digits}{Number of significant digits for printing and formatted
+tables; defaults to three. Numeric summary fields retain their precision.}
 
 \item{add.info}{Include details of the sample, baseline, or reported effects?}
 
-\item{list}{Return a list instead of a data frame? Used by the fitted-model
-and margins methods.}
+\item{list}{Return a list instead of a data frame? Fitted models return a
+structured summary by default; \code{FALSE} returns the legacy formatted
+data frame. Margins retain their formatted list or data-frame output.}
 
-\item{sigcode}{Decreasing p-value thresholds for significance symbols.}
+\item{sigcode}{Decreasing p-value thresholds for significance symbols in
+compact tables. The printed numeric model summary uses the usual R codes.}
 
 \item{print}{Also print the returned table?}
 
@@ -102,13 +106,23 @@ The default, \code{NULL}, retains the stored inference.}
 Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 \code{FALSE} to suppress the bars. This argument alone retains stored inference.}
 
-\item{...}{Unused additional arguments.}
+\item{...}{Further arguments passed to \code{stats::printCoefmat} by the
+model-summary print method; unused by the summary methods.}
 
-\item{x}{A summary table returned by a fitted-model or margins summary.}
+\item{x}{A fitted-model or margins summary.}
+
+\item{signif.stars}{Show the usual significance symbols in model summaries?}
 }
 \value{
-For fitted models and margins, a list with \code{estimates} and
-optional descriptive fields, or a data frame when \code{list = FALSE}.
+For fitted models, a structured summary containing a stacked numeric
+Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
+a \code{response} diagnostics table, and optimisation and inference metadata.
+It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
+\code{df.null}, \code{aic}, and \code{nobs}. The formatted \code{estimates}
+field is retained for compatibility, and
+\code{list = FALSE} returns the legacy formatted data frame.
+For margins, a list with formatted \code{estimates} and optional
+descriptive fields, or a data frame when \code{list = FALSE}.
 For aggregates without SEs, a matrix of point estimates; with SEs, a
 data frame or, when \code{sepline = TRUE}, a character vector.
 Fitted-model and margins lists also contain \code{se.method} and compact
@@ -124,8 +138,12 @@ calculated from supplied outcome values in a fractional multinomial logit model.
 These methods summarise objects of three classes:
 \code{fmlogit}, \code{fmlogit.margins}, and \code{fmlogit.wtp}.
 
-Coefficient tables omit the first, baseline outcome because its coefficients
-are fixed at zero. The intercept remains the first design column unless
+Fitted-model summaries print a numeric Wald table with rows labelled by
+non-baseline outcome and covariate. Columns contain estimates, standard
+errors, z statistics, and two-sided normal p-values from the selected
+inference method, accompanied by significance symbols.
+The baseline coefficients are fixed at zero and are not tested.
+The intercept remains the first design column unless
 \code{varlist} requests another output order. Partial-effect tables include
 the baseline outcome: its share can change even though its coefficients
 are zero.
@@ -156,6 +174,38 @@ standard errors and normal Wald inference.
 The significance symbols follow the stored two-sided normal p-values.
 Fitted-model summaries report the maximised quasi-log-likelihood, rather
 than a likelihood for a fully specified distribution.
+
+The fitted-model print method shows a pseudo formula under \code{Call},
+describing the processed design, including \code{(Intercept)} and factor
+columns. It then prints the numeric coefficients for all outcomes,
+including the all-zero baseline column. The original function call is saved
+separately in the fitted object. An asterisk marks the baseline outcome
+in the pseudo formula.
+
+Fitted-model summaries compare the observed and fitted mean share for each
+outcome, report response-scale RMSE, and describe observations at the zero
+and one endpoints. These weighted, in-sample summaries describe fit in the
+spirit of \insertCite{mullahy2015multivariate;textual}{fmlogit}; they are
+neither cross-validation results nor formal specification tests.
+The residual quasi-deviance measures discrepancy from the observed shares:
+\deqn{D = 2\sum_i a_i\sum_j y_{ij}\log(y_{ij}/\hat p_{ij}),}
+with zero terms omitted. The null model replaces fitted shares by their
+weighted observed means. These are descriptive discrepancies, not
+likelihood-ratio tests. The quasi-log-likelihood retains the original weight
+scale; null and residual deviances use relative weights normalised to mean one
+among retained observations with positive weights. They therefore do not
+change when all input weights are rescaled. The displayed deviance degrees
+of freedom count \eqn{J-1} response dimensions per retained positive-weight
+row under an independence convention; they are descriptive and do not
+adjust for clustering. The joint Wald test of all non-intercept coefficients
+uses the selected covariance, and is unavailable if its slope block is
+numerically rank deficient. AIC is calculated as
+\eqn{-2Q(\hat\theta) + 2K(J-1)}, where \eqn{Q} is the maximised
+quasi-log-likelihood on the original weight scale. It is returned as a
+numeric descriptive criterion; it does not arise from a full distributional
+likelihood and changes when the input weights are rescaled.
+Optimisation details report the \code{maxLik} method,
+iteration count, convergence code, and message.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))
@@ -169,8 +219,10 @@ summary(wtp(margins, wtp.vec = c(0, 100)))
 sim <- simulatedShares(N = 100, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
 
-# Default coefficient table
+# Structured coefficient summary and numeric results
 summary(fit)
+summary(fit)$coefficients
+summary(fit)$tables
 
 # Selected covariates, with standard errors on separate rows
 summary(fit, varlist = c("x1", "x2"), sepline = TRUE,

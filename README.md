@@ -150,38 +150,80 @@ The cluster-robust covariance estimator accounts for their dependence.
 
 Fit the model using the default optimiser and the simulated observation
 weights. All examples below use the same simulated data unless stated otherwise.
+Printing `fit` shows a `Call` pseudo formula for the processed design,
+including `(Intercept)` and the expanded factor columns, followed by numeric
+coefficients for every outcome. An asterisk marks the baseline outcome,
+whose coefficients are fixed at zero.
+`summary(fit)` prints a numeric Wald table labelled by non-baseline outcome
+and covariate, with the selected standard errors, z statistics, two-sided
+normal p-values, and significance symbols. The fixed baseline is not tested.
 
 ```r
 fit <- fmlogit(y, x, weights = weights)
+fit
+```
+
+```
+Call:
+(home*, travel, other) ~ (Intercept) + income + urban1 + urban2
+
+Coefficients:
+            home  travel   other
+(Intercept)    0  1.1824 -1.0619
+income         0 -0.5393  0.4674
+urban1         0  0.8712 -0.5965
+urban2         0  0.5369 -1.1348
+```
+
+```r
 summary(fit)
+```
+
+```
+Call:
+(home*, travel, other) ~ (Intercept) + income + urban1 + urban2
+
+Baseline: home (coefficients fixed at zero)
+Standard errors: HC0
+
+Coefficients:
+                   Estimate Std. Error z value Pr(>|z|)    
+travel:(Intercept)   1.1824     0.1102   10.73  < 2e-16 ***
+travel:income       -0.5393     0.0332  -16.24  < 2e-16 ***
+travel:urban1        0.8712     0.1366    6.38  1.8e-10 ***
+travel:urban2        0.5369     0.1065    5.04  4.6e-07 ***
+other:(Intercept)   -1.0619     0.1767   -6.01  1.9e-09 ***
+other:income         0.4674     0.0467   10.01  < 2e-16 ***
+other:urban1        -0.5965     0.1254   -4.76  2.0e-06 ***
+other:urban2        -1.1348     0.1872   -6.06  1.3e-09 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+In-sample share diagnostics:
+       Observed Fitted   RMSE Pr(y=0) Pr(y=1)
+home       0.26   0.26 0.0825  0.0370   0.000
+travel     0.35   0.35 0.0665  0.1069   0.000
+other      0.39   0.39 0.0847  0.0736   0.037
+
+Observations: 100; free parameters: 8
+Quasi-log-likelihood: -304 
+Joint Wald test of slopes: chi-squared = 683 on 6 df, p-value = <2e-16
+
+    Null quasi-deviance: 59.49 on 198 degrees of freedom
+Residual quasi-deviance:  8.44 on 192 degrees of freedom
+AIC: 624 
+
+Optimiser: BHHH maximisation
+Iterations: 15
+Convergence code: 8
+Message: successive function values within relative tolerance limit (reltol)
+```
+
+```r
 head(fitted(fit))
 ```
 
 ```
-successive function values within relative tolerance limit (reltol) 
-15  iterations
-estimate: 1.182357 -0.5393268 0.8712279 0.5369097 -1.061912 0.4674053 -0.596465 -1.13478 
-Function value: -82.94522 
-
-$estimates
-            travel              other             
-(Intercept) "1.18(0.11)***"     "-1.06(0.177)***" 
-income      "-0.539(0.0332)***" "0.467(0.0467)***"
-urban1      "0.871(0.137)***"   "-0.596(0.125)***"
-urban2      "0.537(0.106)***"   "-1.13(0.187)***" 
-
-$N
-[1] "N=100"
-
-$llf
-[1] "quasi-log-likelihood=-304.17"
-
-$baseline
-[1] "Baseline outcome: home"
-
-$sigcode
-[1] "Significance code:  0.1 .  0.05 *  0.01 **  0.001 ***"
-
        home    travel     other
 1 0.3231265 0.4374227 0.2394507
 2 0.3234794 0.4358143 0.2407063
@@ -191,6 +233,31 @@ $sigcode
 6 0.3010498 0.0554388 0.6435114
 ```
 
+The summary compares observed and fitted mean shares, reports response-scale
+RMSE, and describes observations at zero and one for each outcome. These
+weighted, in-sample diagnostics follow Mullahy's emphasis on assessing fit
+on the response scale; they are neither cross-validation results nor formal
+specification tests. Null and residual deviances use relative weights
+normalised to mean one among retained positive-weight observations, so they
+are unchanged by rescaling all weights. Their degrees of freedom count
+`J - 1` response dimensions per retained positive-weight row under an
+independence convention. They are descriptive and do not adjust for
+clustering. AIC is calculated as `-2*likelihood + 2*K*(J-1)`, using the
+original weighted quasi-log-likelihood. It is a numeric descriptive criterion
+and changes when the input weights are rescaled; it does not arise from a
+full distributional likelihood. Use `AIC(fit)` to extract the value,
+`AIC(fit, k = ...)` to change the penalty per free coefficient, or supply
+several fitted models to obtain a comparison table. Comparisons require
+the same response, observations, and weight scale.
+
+The returned summary keeps a stacked numeric Wald table in `$coefficients`
+and a list of numeric tables by outcome in `$tables`. The legacy formatted
+`$estimates` field and `summary(fit, list = FALSE)` remain available.
+Rounding controls the display while the numeric fields retain their
+precision. The fit also saves the actual function call in `$call`, the
+processed pseudo formula in `$formula.text`, and compact `maxLik` details
+in `$optimiser`: method, iterations, convergence code, and message.
+
 ## Inference
 
 Compare the default heteroskedasticity-robust (HC0) standard errors with
@@ -199,6 +266,32 @@ cluster-robust (CR0) standard errors for the actual simulated clusters.
 ```r
 fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster)
 summary(fit.cluster)
+```
+
+```
+Call:
+(home*, travel, other) ~ (Intercept) + income + urban1 + urban2
+
+Baseline: home (coefficients fixed at zero)
+Standard errors: CR0 (20 clusters)
+
+Coefficients:
+                   Estimate Std. Error z value Pr(>|z|)
+travel:(Intercept)   1.1824     0.1710    6.92  4.7e-12 ***
+travel:income       -0.5393     0.0443  -12.17  < 2e-16 ***
+travel:urban1        0.8712     0.2414    3.61  0.00031 ***
+travel:urban2        0.5369     0.1680    3.20  0.00140 **
+other:(Intercept)   -1.0619     0.3620   -2.93  0.00335 **
+other:income         0.4674     0.0927    5.04  4.6e-07 ***
+other:urban1        -0.5965     0.2443   -2.44  0.01464 *
+other:urban2        -1.1348     0.3759   -3.02  0.00254 **
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+<truncated>
+```
+
+```r
 se <- cbind(HC0 = sqrt(diag(vcov(fit))), CR0 = sqrt(diag(vcov(fit.cluster))))
 round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 4)
 ```
@@ -606,22 +699,26 @@ summary(fit, se = "CR", cluster = cluster)
 ```
 
 ```
-$estimates
-            travel              other             
-(Intercept) "1.18(0.171)***"    "-1.06(0.362)**"  
-income      "-0.539(0.0443)***" "0.467(0.0927)***"
-urban1      "0.871(0.241)***"   "-0.596(0.244)*"  
-urban2      "0.537(0.168)**"    "-1.13(0.376)**"  
+Call:
+(home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
-$N
-[1] "N=100"
+Baseline: home (coefficients fixed at zero)
+Standard errors: CR0 (20 clusters)
 
-$llf
-[1] "quasi-log-likelihood=-304.17"
+Coefficients:
+                   Estimate Std. Error z value Pr(>|z|)
+travel:(Intercept)   1.1824     0.1710    6.92  4.7e-12 ***
+travel:income       -0.5393     0.0443  -12.17  < 2e-16 ***
+travel:urban1        0.8712     0.2414    3.61  0.00031 ***
+travel:urban2        0.5369     0.1680    3.20  0.00140 **
+other:(Intercept)   -1.0619     0.3620   -2.93  0.00335 **
+other:income         0.4674     0.0927    5.04  4.6e-07 ***
+other:urban1        -0.5965     0.2443   -2.44  0.01464 *
+other:urban2        -1.1348     0.3759   -3.02  0.00254 **
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
-$baseline
-[1] "Baseline outcome: home"
-
+<truncated>
 ```
 
 Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`;
@@ -642,12 +739,27 @@ summary(fit.boot, se = "boot")
 ```
 
 ```
-            travel             other             
-(Intercept) "1.18(0.179)***"   "-1.06(0.29)***"  
-income      "-0.539(0.075)***" "0.467(0.0712)***"
-urban1      "0.871(0.21)***"   "-0.596(0.131)***"
-urban2      "0.537(0.3)."      "-1.13(0.445)*"  
-``` 
+Call:
+(home*, travel, other) ~ (Intercept) + income + urban1 + urban2
+
+Baseline: home (coefficients fixed at zero)
+Standard errors: bootstrap (10 successful refits)
+
+Coefficients:
+                   Estimate Std. Error z value Pr(>|z|)
+travel:(Intercept)   1.1824     0.1791    6.60  4.1e-11 ***
+travel:income       -0.5393     0.0750   -7.19  6.5e-13 ***
+travel:urban1        0.8712     0.2098    4.15  3.3e-05 ***
+travel:urban2        0.5369     0.3002    1.79  0.07365 .
+other:(Intercept)   -1.0619     0.2898   -3.66  0.00025 ***
+other:income         0.4674     0.0712    6.57  5.1e-11 ***
+other:urban1        -0.5965     0.1314   -4.54  5.6e-06 ***
+other:urban2        -1.1348     0.4452   -2.55  0.01081 *
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+<truncated>
+```
 
 ```r
 ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr",

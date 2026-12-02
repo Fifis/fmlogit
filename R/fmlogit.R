@@ -86,11 +86,10 @@ initEst <- function(y, x, weights = NULL) {
   # Rescaling the weights improves numerical stability without changing the estimates.
   weights <- weights / mean(weights)
 
-  if (is.null(colnames(y))) colnames(y) <- paste0("share", seq_len(J))
-  if (is.null(colnames(x))) {
-    colnames(x) <- c("(Intercept)", if (K > 1L) paste0("X", seq_len(K-1L)))
-  }
+  if (is.null(colnames(y))) colnames(y) <- paste0("y", seq_len(J))
+  if (is.null(colnames(x))) colnames(x) <- paste0("x", seq_len(K))
 
+  colnames(x)[1L] <- "(Intercept)"
   xnames <- colnames(x)
   ynames <- colnames(y)
   beta <- matrix(0, nrow = J, ncol = K, dimnames = list(ynames, xnames))
@@ -142,10 +141,12 @@ initEst <- function(y, x, weights = NULL) {
 #'   Values must lie in \[0, 1\]. Each row must sum to one.
 #'   Departures above `1e-6` give a warning.
 #'   All rows are re-normalised in any case for accuracy.
+#'   Unnamed outcome columns are labelled `y1`, `y2`, and so on.
 #' @param x `N`-row matrix or data frame of regressors. Numeric, factor, and
 #'   character columns are allowed in data frames. An intercept is added
 #'   automatically as the first column. Any supplied constant columns are
 #'   removed before creating the design matrix. No variable selection is made.
+#'   Unnamed regressor columns are labelled `x1`, `x2`, and so on.
 #' @param weights Optional non-negative observation weights, length `N`. The
 #'   default is equal weights. These relative weights multiply the individual
 #'   quasi-log-likelihood contributions; rescaling them leaves estimates and
@@ -286,10 +287,30 @@ initEst <- function(y, x, weights = NULL) {
 #' covariates. The effect calculation holds evaluation data fixed, although
 #' coefficient refitting resamples both outcomes and covariates.
 #'
+#' Printing the fitted object shows a pseudo formula under `Call` for the
+#' processed design, including `(Intercept)` and factor columns, followed by
+#' numeric coefficients for every outcome. An asterisk marks the baseline
+#' outcome in the pseudo formula; its coefficients are fixed at zero.
+#' [summary.fmlogit()] prints a numeric normal Wald table labelled by
+#' non-baseline outcome and covariate using the selected standard errors,
+#' together with response-scale diagnostics and compact optimisation details.
+#' Its observed and fitted mean shares, RMSE, and endpoint summaries describe weighted in-sample fit;
+#' they are not cross-validation results or formal specification tests.
+#' Null and residual deviances use relative weights normalised to mean one
+#' among retained positive-weight observations. Their degrees of freedom are
+#' descriptive, counting `J-1` response dimensions per positive-weight row
+#' under an independence convention without a clustering adjustment.
+#' AIC is calculated as `-2*likelihood + 2*K*(J-1)` on the original weight
+#' scale. This is a descriptive criterion based on the quasi-log-likelihood,
+#' rather than a full distributional likelihood.
+#'
 #' @return An object of class `"fmlogit"`. `raw.estimates` contains the stacked
 #'   non-baseline coefficients; `estimates` contains their selected Wald tables.
 #'   `baseline` names the first outcome, and `likelihood` is the maximised
 #'   quasi-log-likelihood. `conv.code` and `convergence` describe optimisation.
+#'   `call` retains the actual function call, while `formula.text` describes
+#'   the processed design used in the printed pseudo formula. `optimiser`
+#'   records the method, iteration count, convergence code, and message.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
 #'   `cluster` contains the retained cluster labels, and `n.clusters` counts
 #'   clusters with positive weights; both are NULL without cluster identifiers.
@@ -357,6 +378,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
                     ncpus = getOption("boot.ncpus", 1L), cl = NULL,
                     progress = interactive(), ...) {
+  call <- match.call()
   if (!is.logical(boot) || length(boot) != 1L || is.na(boot)) stop("'boot' must be TRUE or FALSE.")
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
     stop("'progress' must be TRUE or FALSE.")
@@ -376,10 +398,11 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   }
   N0 <- nrow(y)
   x.data <- as.data.frame(x, stringsAsFactors = FALSE)
+  if (is.null(colnames(x))) names(x.data) <- paste0("x", seq_len(ncol(x.data)))
   if (nrow(x.data) != N0) {
     stop("'x' and 'y' must have the same number of rows.")
   }
-  if (is.null(colnames(y))) colnames(y) <- paste0("share", seq_len(ncol(y)))
+  if (is.null(colnames(y))) colnames(y) <- paste0("y", seq_len(ncol(y)))
   if (anyNA(colnames(y)) || anyDuplicated(colnames(y)) || any(!nzchar(colnames(y)))) {
     stop("'y' must have unique, non-empty column names.")
   }
@@ -490,7 +513,12 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   p <- model$p
   dimnames(p) <- list(rownames(y), ynames)
 
+  formula.text <- modelFormula(y, x)
   object <- structure(list(
+    call = call,
+    formula.text = formula.text,
+    optimiser = list(type = opt$type, iterations = unname(opt$iterations),
+                      code = as.integer(opt$code), message = opt$message),
     raw.estimates = theta.hat,
     init.val = theta.init,
     baseline = ynames[1L],
@@ -535,4 +563,44 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 #' cov2cor(V)
 vcov.fmlogit <- function(object, ...) {
   object$vcov.full
+}
+
+#' Extract AIC from a fractional multinomial logit model
+#'
+#' @param object An object of class \code{"fmlogit"}.
+#' @param ... Further \code{fmlogit} models to compare.
+#' @param k Penalty per free coefficient; defaults to two.
+#' @return A numeric value for one model, or a data frame with columns
+#'   \code{df} (the number of free coefficients) and \code{AIC} for several models.
+#' @details The criterion is \eqn{-2Q(\hat\theta) + kd}, where \eqn{Q} is the
+#'   maximised quasi-log-likelihood and \eqn{d = K(J-1)} counts the free,
+#'   non-baseline coefficients. It uses the original weight scale and agrees
+#'   with the AIC in \code{summary(object)} when \code{k = 2}.
+#'   This is a descriptive criterion based on the quasi-log-likelihood,
+#'   rather than a full distributional likelihood. Compare models fitted to
+#'   the same response, observations, and weight scale.
+#' @seealso \code{\link{summary.fmlogit}}
+#' @export
+#' @examples
+#' x <- data.frame(income = seq(-1, 1, length.out = 30))
+#' y <- cbind(base = 0.3 + 0.05*x$income, other = 0.7 - 0.05*x$income)
+#' fit <- fmlogit(y, x, print.level = 0)
+#' null <- fmlogit(y, matrix(1, nrow(y), 1), print.level = 0)
+#' AIC(fit)
+#' AIC(null, fit)
+AIC.fmlogit <- function(object, ..., k = 2) {
+  models <- list(object, ...)
+  if (!all(vapply(models, inherits, logical(1), what = "fmlogit"))) {
+    stop("All models must be fmlogit objects.")
+  }
+  df <- vapply(models, function(object) length(object$raw.estimates), integer(1))
+  likelihood <- vapply(models, function(object) object$likelihood, numeric(1))
+  aic <- -2*likelihood + k*df
+  if (length(models) == 1L) return(aic[1L])
+
+  out <- data.frame(df = df, AIC = aic)
+  call <- match.call()
+  call$k <- NULL
+  rownames(out) <- as.character(call[-1L])
+  out
 }

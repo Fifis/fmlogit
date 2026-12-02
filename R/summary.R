@@ -12,12 +12,16 @@
 #' @param varlist Covariate names to select, in the desired output order.
 #'   Defaults to all available covariates. Unrecognised names are omitted
 #'   with a warning.
-#' @param sepline Show estimates and their standard errors on separate rows?
-#' @param digits Number of significant digits; defaults to three.
+#' @param sepline Show estimates and their standard errors on separate rows
+#'   in the legacy formatted table?
+#' @param digits Number of significant digits for printing and formatted
+#'   tables; defaults to three. Numeric summary fields retain their precision.
 #' @param add.info Include details of the sample, baseline, or reported effects?
-#' @param list Return a list instead of a data frame? Used by the fitted-model
-#'   and margins methods.
-#' @param sigcode Decreasing p-value thresholds for significance symbols.
+#' @param list Return a list instead of a data frame? Fitted models return a
+#'   structured summary by default; \code{FALSE} returns the legacy formatted
+#'   data frame. Margins retain their formatted list or data-frame output.
+#' @param sigcode Decreasing p-value thresholds for significance symbols in
+#'   compact tables. The printed numeric model summary uses the usual R codes.
 #' @param print Also print the returned table?
 #' @param se Inference method to use instead of the stored method. Fitted-model
 #'   summaries accept \code{"HC"}, \code{"CR"}, or \code{"boot"}; margins
@@ -33,9 +37,17 @@
 #' @param progress Show percentage progress when bootstrap work is requested?
 #'   Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 #'   \code{FALSE} to suppress the bars. This argument alone retains stored inference.
-#' @param ... Unused additional arguments.
-#' @return For fitted models and margins, a list with \code{estimates} and
-#'   optional descriptive fields, or a data frame when \code{list = FALSE}.
+#' @param ... Further arguments passed to \code{stats::printCoefmat} by the
+#'   model-summary print method; unused by the summary methods.
+#' @return For fitted models, a structured summary containing a stacked numeric
+#'   Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
+#'   a \code{response} diagnostics table, and optimisation and inference metadata.
+#'   It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
+#'   \code{df.null}, \code{aic}, and \code{nobs}. The formatted \code{estimates}
+#'   field is retained for compatibility, and
+#'   \code{list = FALSE} returns the legacy formatted data frame.
+#'   For margins, a list with formatted \code{estimates} and optional
+#'   descriptive fields, or a data frame when \code{list = FALSE}.
 #'   For aggregates without SEs, a matrix of point estimates; with SEs, a
 #'   data frame or, when \code{sepline = TRUE}, a character vector.
 #'   Fitted-model and margins lists also contain \code{se.method} and compact
@@ -46,8 +58,12 @@
 #' @details These methods summarise objects of three classes:
 #' \code{fmlogit}, \code{fmlogit.margins}, and \code{fmlogit.wtp}.
 #'
-#' Coefficient tables omit the first, baseline outcome because its coefficients
-#' are fixed at zero. The intercept remains the first design column unless
+#' Fitted-model summaries print a numeric Wald table with rows labelled by
+#' non-baseline outcome and covariate. Columns contain estimates, standard
+#' errors, z statistics, and two-sided normal p-values from the selected
+#' inference method, accompanied by significance symbols.
+#' The baseline coefficients are fixed at zero and are not tested.
+#' The intercept remains the first design column unless
 #' \code{varlist} requests another output order. Partial-effect tables include
 #' the baseline outcome: its share can change even though its coefficients
 #' are zero.
@@ -79,6 +95,38 @@
 #' Fitted-model summaries report the maximised quasi-log-likelihood, rather
 #' than a likelihood for a fully specified distribution.
 #'
+#' The fitted-model print method shows a pseudo formula under \code{Call},
+#' describing the processed design, including \code{(Intercept)} and factor
+#' columns. It then prints the numeric coefficients for all outcomes,
+#' including the all-zero baseline column. The original function call is saved
+#' separately in the fitted object. An asterisk marks the baseline outcome
+#' in the pseudo formula.
+#'
+#' Fitted-model summaries compare the observed and fitted mean share for each
+#' outcome, report response-scale RMSE, and describe observations at the zero
+#' and one endpoints. These weighted, in-sample summaries describe fit in the
+#' spirit of \insertCite{mullahy2015multivariate;textual}{fmlogit}; they are
+#' neither cross-validation results nor formal specification tests.
+#' The residual quasi-deviance measures discrepancy from the observed shares:
+#' \deqn{D = 2\sum_i a_i\sum_j y_{ij}\log(y_{ij}/\hat p_{ij}),}
+#' with zero terms omitted. The null model replaces fitted shares by their
+#' weighted observed means. These are descriptive discrepancies, not
+#' likelihood-ratio tests. The quasi-log-likelihood retains the original weight
+#' scale; null and residual deviances use relative weights normalised to mean one
+#' among retained observations with positive weights. They therefore do not
+#' change when all input weights are rescaled. The displayed deviance degrees
+#' of freedom count \eqn{J-1} response dimensions per retained positive-weight
+#' row under an independence convention; they are descriptive and do not
+#' adjust for clustering. The joint Wald test of all non-intercept coefficients
+#' uses the selected covariance, and is unavailable if its slope block is
+#' numerically rank deficient. AIC is calculated as
+#' \eqn{-2Q(\hat\theta) + 2K(J-1)}, where \eqn{Q} is the maximised
+#' quasi-log-likelihood on the original weight scale. It is returned as a
+#' numeric descriptive criterion; it does not arise from a full distributional
+#' likelihood and changes when the input weights are rescaled.
+#' Optimisation details report the \code{maxLik} method,
+#' iteration count, convergence code, and message.
+#'
 #' @references
 #' \insertAllCited{}
 #'
@@ -98,8 +146,10 @@
 #' sim <- simulatedShares(N = 100, J = 3, K = 3)
 #' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
 #'
-#' # Default coefficient table
+#' # Structured coefficient summary and numeric results
 #' summary(fit)
+#' summary(fit)$coefficients
+#' summary(fit)$tables
 #'
 #' # Selected covariates, with standard errors on separate rows
 #' summary(fit, varlist = c("x1", "x2"), sepline = TRUE,
@@ -163,35 +213,40 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
     llf <- paste("quasi-log-likelihood=", round(object$likelihood, digits = 2), sep = "")
     bl <- paste("Baseline outcome:", object$baseline)
   }
+  tables <- lapply(object$estimates, function(tab) tab[var.col.no, , drop = FALSE])
   if (list) {
-    outlist <- list(estimates = store.mat)
-    if (add.info) {
-      outlist$N <- nc
-      outlist$llf <- llf
-      outlist$baseline <- bl
-      outlist$sigcode <- sig.print
+    coefficients <- do.call(rbind, tables)
+    rownames(coefficients) <- paste(rep(ynames, each = n.vars),
+                                    rep(varlist, times = J-1L), sep = ":")
+    optimiser <- object$optimiser
+    if (is.null(optimiser)) {
+      optimiser <- list(type = object$fit.control$method, iterations = NA,
+                         code = object$conv.code, message = object$convergence)
     }
-    outlist$se.method <- summaryInference(object)$method
-    outlist$inference <- summaryInference(object)
-    outlist <- summaryMetadata(outlist, object,
-                               tables = lapply(object$estimates, function(tab) {
-                                 tab[var.col.no, , drop = FALSE]
-                               }))
-    if (print) print(outlist)
-    return(outlist)
+    out <- c(list(call = object$call, formula.text = modelFormula(object$y, object$x),
+                   coefficients = coefficients, tables = tables, estimates = store.mat,
+                   baseline = object$baseline, likelihood = object$likelihood,
+                   se.method = summaryInference(object)$method,
+                   inference = summaryInference(object),
+                   maximType = optimiser$type, iterations = optimiser$iterations,
+                   returnCode = optimiser$code, returnMessage = optimiser$message,
+                   digits = digits, add.info = add.info), modelFitStatistics(object))
+    if (add.info) {
+      out$N <- nc
+      out$llf <- llf
+      out$sigcode <- sig.print
+    }
   } else {
     if (add.info) {
-      info <- matrix(ncol = J-1, nrow = 4)
-      info[, 1] <- c(nc, llf, bl, sig.print)
+      info <- matrix(ncol = J-1L, nrow = 4L)
+      info[, 1L] <- c(nc, llf, bl, sig.print)
       store.mat <- rbind(store.mat, info)
     }
-    out <- summaryMetadata(as.data.frame(store.mat), object,
-                            tables = lapply(object$estimates, function(tab) {
-                              tab[var.col.no, , drop = FALSE]
-                            }))
-    if (print) print(out)
-    return(out)
+    out <- as.data.frame(store.mat)
   }
+  out <- summaryMetadata(out, object, tables = tables)
+  if (print) print(out)
+  out
 }
 
 #' @rdname summary.fmlogit
@@ -381,16 +436,67 @@ summaryMarginTables <- function(object, var.col.no) {
 }
 
 #' @rdname summary.fmlogit
-#' @param x A summary table returned by a fitted-model or margins summary.
+#' @param x A fitted-model or margins summary.
+#' @param signif.stars Show the usual significance symbols in model summaries?
 #' @export
-print.summary.fmlogit <- function(x, ...) {
-  out <- x
-  for (field in c("vcov.full", "cov.list", "tables", "bootstrap")) attr(out, field) <- NULL
-  class(out) <- setdiff(class(out), "summary.fmlogit")
-  if (is.list(out) && !is.data.frame(out)) {
-    attr(out, "se.method") <- attr(out, "inference") <- NULL
+print.summary.fmlogit <- function(x, digits = NULL,
+                                  signif.stars = getOption("show.signif.stars"), ...) {
+  if (is.null(digits)) {
+    digits <- if (is.data.frame(x) || is.null(x$coefficients)) {
+      getOption("digits")
+    } else x$digits
   }
-  base::print(out, ...)
+  # Margins and compact data frames retain their existing table layout.
+  if (is.data.frame(x) || is.null(x$coefficients)) {
+    out <- x
+    for (field in c("vcov.full", "cov.list", "tables", "bootstrap")) attr(out, field) <- NULL
+    class(out) <- setdiff(class(out), "summary.fmlogit")
+    if (is.list(out) && !is.data.frame(out)) {
+      attr(out, "se.method") <- attr(out, "inference") <- NULL
+    }
+    base::print(out, digits = digits, ...)
+    return(invisible(x))
+  }
+
+  cat("\nCall:\n", x$formula.text, "\n", sep = "")
+  cat("\nBaseline: ", x$baseline, " (coefficients fixed at zero)\n", sep = "")
+  method <- switch(x$se.method, HC = "HC0", CR = "CR0", boot = "bootstrap")
+  cat("Standard errors:", method)
+  if (x$se.method == "CR") cat(" (", x$inference$clusters, " clusters)", sep = "")
+  if (x$se.method == "boot") {
+    cat(" (", x$inference$replications, " successful refits", sep = "")
+    if (isTRUE(x$inference$failed > 0L)) cat("; ", x$inference$failed, " failed", sep = "")
+    cat(")")
+  }
+  cat("\n\nCoefficients:\n")
+  stats::printCoefmat(x$coefficients, digits = digits, signif.stars = signif.stars, ...)
+
+  if (x$add.info) {
+    cat("\nIn-sample share diagnostics:\n")
+    print.default(x$response, digits = digits)
+    cat("\nObservations: ", x$nobs, "; free parameters: ", x$rank, "\n", sep = "")
+    if (x$n.positive < x$nobs) cat("Positive-weight observations:", x$n.positive, "\n")
+    cat("Quasi-log-likelihood:", format(x$likelihood, digits = digits), "\n")
+    if (x$wald$parameter > 0L) {
+      if (is.na(x$wald$statistic)) {
+        cat("Joint Wald test of slopes: unavailable with this covariance\n")
+      } else {
+        cat("Joint Wald test of slopes: chi-squared = ",
+            format(x$wald$statistic, digits = digits), " on ", x$wald$parameter,
+            " df, p-value = ", format.pval(x$wald$p.value, digits = digits), "\n", sep = "")
+      }
+    }
+    deviance <- format(c(x$null.deviance, x$deviance), digits = digits)
+    df <- format(c(x$df.null, x$df.residual))
+    cat("\n    Null quasi-deviance: ", deviance[1L],
+        " on ", df[1L], " degrees of freedom\n", sep = "")
+    cat("Residual quasi-deviance: ", deviance[2L],
+        " on ", df[2L], " degrees of freedom\n", sep = "")
+    cat("AIC:", format(x$aic, digits = digits), "\n")
+    cat("\nOptimiser: ", x$maximType, "\nIterations: ", x$iterations,
+        "\nConvergence code: ", x$returnCode, "\nMessage: ", x$returnMessage, "\n", sep = "")
+  }
+  cat("\n")
   invisible(x)
 }
 

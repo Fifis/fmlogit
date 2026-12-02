@@ -31,12 +31,14 @@ fmlogit(
 The first column is automatically treated as the baseline.
 Values must lie in [0, 1]. Each row must sum to one.
 Departures above \code{1e-6} give a warning.
-All rows are re-normalised in any case for accuracy.}
+All rows are re-normalised in any case for accuracy.
+Unnamed outcome columns are labelled \code{y1}, \code{y2}, and so on.}
 
 \item{x}{\code{N}-row matrix or data frame of regressors. Numeric, factor, and
 character columns are allowed in data frames. An intercept is added
 automatically as the first column. Any supplied constant columns are
-removed before creating the design matrix. No variable selection is made.}
+removed before creating the design matrix. No variable selection is made.
+Unnamed regressor columns are labelled \code{x1}, \code{x2}, and so on.}
 
 \item{weights}{Optional non-negative observation weights, length \code{N}. The
 default is equal weights. These relative weights multiply the individual
@@ -100,6 +102,9 @@ An object of class \code{"fmlogit"}. \code{raw.estimates} contains the stacked
 non-baseline coefficients; \code{estimates} contains their selected Wald tables.
 \code{baseline} names the first outcome, and \code{likelihood} is the maximised
 quasi-log-likelihood. \code{conv.code} and \code{convergence} describe optimisation.
+\code{call} retains the actual function call, while \code{formula.text} describes
+the processed design used in the printed pseudo formula. \code{optimiser}
+records the method, iteration count, convergence code, and message.
 \code{count}, \code{y}, \code{x}, \code{weights}, and \code{row.no} describe the retained sample.
 \code{cluster} contains the retained cluster labels, and \code{n.clusters} counts
 clusters with positive weights; both are NULL without cluster identifiers.
@@ -220,6 +225,23 @@ averaging weights. This follows the evaluation convention of
 approaches (b) and (c); his approach (a) instead averages over resampled
 covariates. The effect calculation holds evaluation data fixed, although
 coefficient refitting resamples both outcomes and covariates.
+
+Printing the fitted object shows a pseudo formula under \code{Call} for the
+processed design, including \code{(Intercept)} and factor columns, followed by
+numeric coefficients for every outcome. An asterisk marks the baseline
+outcome in the pseudo formula; its coefficients are fixed at zero.
+\code{\link[=summary.fmlogit]{summary.fmlogit()}} prints a numeric normal Wald table labelled by
+non-baseline outcome and covariate using the selected standard errors,
+together with response-scale diagnostics and compact optimisation details.
+Its observed and fitted mean shares, RMSE, and endpoint summaries describe weighted in-sample fit;
+they are not cross-validation results or formal specification tests.
+Null and residual deviances use relative weights normalised to mean one
+among retained positive-weight observations. Their degrees of freedom are
+descriptive, counting \code{J-1} response dimensions per positive-weight row
+under an independence convention without a clustering adjustment.
+AIC is calculated as \code{-2*likelihood + 2*K*(J-1)} on the original weight
+scale. This is a descriptive criterion based on the quasi-log-likelihood,
+rather than a full distributional likelihood.
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)

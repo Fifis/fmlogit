@@ -2,7 +2,7 @@ Package: fmlogit
 Title: Fractional Multinomial Logit using QMLE
 Version: 3.0.0
 Authors@R: c(person(given = c("Andreï", "Victorovitch"), family = "Kostyrka",
-             role = c("aut", "cre"), email = "andrei.kostyrka@gmail.com"),
+             role = c("aut", "cre"), email = "andrei.kostyrka@gmail.com", comment = c(ORCID = "0009-0001-8524-1182")),
              person(given = c("James", "Xinde"), family = "Ji",
              role = c("aut"), email = "xji1@ufl.edu"))
 Description: Estimation and inference for the fractional multinomial logit
@@ -23,6 +23,5 @@ Encoding: UTF-8
 LazyData: true
 License: EUPL
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2
 Config/roxygen2/markdown: TRUE
-RoxygenNote: 7.3.3
