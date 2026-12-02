@@ -398,9 +398,16 @@ regardless of the later `R` argument, avoiding repeated optimisation.
 
 Bootstrap controls follow `boot::boot()`: `parallel = "no"`, `"multicore"`,
 or `"snow"`, with `ncpus` and an optional `cl` for snow workers. Adding
-`parallel = "snow", ncpus = 2` to the fit above uses two processes, including
-on Windows; multicore operation is unavailable on Windows. The same controls
+`parallel = "snow", ncpus = 2, progress = TRUE` to the fit above uses two processes
+and displays percentage progress. Snow workers work on Windows; multicore
+operation is unavailable on Windows. The same controls
 are accepted when effects or summaries first request a bootstrap.
+Progress defaults to `interactive()`: use `progress = TRUE` in scripts or
+`progress = FALSE` to suppress it. The refitting bar counts attempted
+replications, including failures; parallel bars advance after batches complete
+in the main process. Saved refits are reused without new optimisation, while
+bootstrap effect evaluations can have a separate bar. Supplying only `progress`
+to a summary retains the stored inference.
 
 Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`; margins
 summaries also accept `"KR"`. Overrides return a new summary without

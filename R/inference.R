@@ -100,11 +100,28 @@ bootstrapStatistic <- function(data, indices, model, units) {
   c(as.numeric(opt$estimate), as.integer(opt$code))
 }
 
+# Display progress on the main process; workers only return their estimates.
+progressBar <- function(progress, R, label) {
+  if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
+    stop("'progress' must be TRUE or FALSE.")
+  }
+  if (progress) {
+    cat(label, "\n")
+    utils::txtProgressBar(min = 0, max = R, style = 3)
+  }
+}
+
+# Passing only one resample to each worker avoids copying the full sampling plan.
+bootstrapRefit <- function(indices, model, units) {
+  bootstrapStatistic(seq_along(units), indices, model, units)
+}
+
 # Ordinary pairs bootstrap: sample rows, or whole independent clusters, uniformly.
 # Original observation weights travel with rows; they are not sampling probabilities.
 bootstrapModel <- function(object, R = 399, seed = 1,
                             parallel = c("no", "multicore", "snow"),
-                            ncpus = getOption("boot.ncpus", 1L), cl = NULL) {
+                            ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                            progress = interactive()) {
   if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
       R < 2 || R != floor(R) || R > .Machine$integer.max) {
     stop("'R' must be an integer of at least two for bootstrap inference.")
@@ -116,6 +133,8 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   parallel <- match.arg(parallel)
   if (!is.numeric(ncpus) || length(ncpus) != 1L || !is.finite(ncpus) ||
       ncpus < 1 || ncpus != floor(ncpus)) stop("'ncpus' must be a positive integer.")
+  bar <- progressBar(progress, R, "Bootstrap refits")
+  on.exit(if (!is.null(bar)) close(bar), add = TRUE)
   if (!is.null(seed)) {
     has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
     if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
@@ -125,8 +144,11 @@ bootstrapModel <- function(object, R = 399, seed = 1,
         rm(".Random.seed", envir = .GlobalEnv)
       }
     }, add = TRUE)
-    set.seed(seed)
   }
+  multicore <- parallel == "multicore" && ncpus > 1L && .Platform$OS.type != "windows"
+  snow <- parallel == "snow" && ncpus > 1L
+  if (multicore || snow) loadNamespace("parallel")
+  if (!is.null(seed)) set.seed(seed)
   N <- nrow(object$x)
   units <- if (is.null(object$cluster)) as.list(seq_len(N)) else {
     split(seq_len(N), match(object$cluster, unique(object$cluster)))
@@ -137,9 +159,42 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   # Keep the worker's model small and free of any previous bootstrap result.
   model <- object[c("x", "y", "weights", "raw.estimates", "conv.code", "fit.control")]
   model$weights <- fitWeights(object)
-  result <- boot::boot(seq_along(units), bootstrapStatistic, R = R,
-                       model = model, units = units,
-                       parallel = parallel, ncpus = ncpus, cl = cl)
+
+  # Generate one ordinary bootstrap plan. Separate boot() batches would not
+  # preserve the seed-to-resample mapping used later by boot.array().
+  # This is a dirty hack to enable progress bars that are not supported by the boot::boot()!
+  result <- boot::boot(seq_along(units), function(data, indices) numeric(), R = R,
+                       parallel = "no")
+  indices <- boot::boot.array(result, indices = TRUE)
+  result$statistic <- bootstrapStatistic
+  result$t0 <- bootstrapStatistic(result$data, seq_along(units), model, units)
+  result$t <- matrix(NA_real_, nrow = R, ncol = length(result$t0))
+  result$call <- match.call()
+  if (snow && is.null(cl)) {
+    cl <- parallel::makePSOCKcluster(ncpus)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    if (RNGkind()[1L] == "L'Ecuyer-CMRG") parallel::clusterSetRNGStream(cl)
+  }
+  # The same batches are used with or without a bar. Limit parallel updates
+  # to about 50 batches so that progress reporting does not dominate refitting.
+  batch.size <- if (multicore || snow) max(ncpus, ceiling(R/50)) else 1L
+  for (first in seq.int(1L, R, by = batch.size)) {
+    rows <- seq.int(first, min(R, first + batch.size - 1L))
+    samples <- lapply(rows, function(r) indices[r, ])
+    values <- if (multicore) {
+      parallel::mclapply(samples, bootstrapRefit, model = model, units = units, mc.cores = ncpus)
+    } else if (snow) {
+      parallel::parLapply(cl, samples, bootstrapRefit, model = model, units = units)
+    } else {
+      lapply(samples, bootstrapRefit, model = model, units = units)
+    }
+    result$t[rows, ] <- do.call(rbind, values)
+    if (!is.null(bar)) utils::setTxtProgressBar(bar, max(rows))
+  }
+  if (!is.null(bar)) {
+    close(bar)
+    bar <- NULL
+  }
   d <- length(object$raw.estimates)
   colnames(result$t) <- c(names(object$raw.estimates), "convergence")
   names(result$t0) <- colnames(result$t)
@@ -158,7 +213,8 @@ bootstrapModel <- function(object, R = 399, seed = 1,
 # Select inference on a copy: summaries can compare methods without changing the fit.
 modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1,
                             parallel = c("no", "multicore", "snow"),
-                            ncpus = getOption("boot.ncpus", 1L), cl = NULL) {
+                            ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                            progress = interactive()) {
   current.method <- object$se.method
   if (is.null(current.method)) current.method <- if (is.null(object$cluster)) "HC" else "CR"
   changed <- FALSE
@@ -189,7 +245,7 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
   }
   if (se == "boot") {
     if (is.null(object$bootstrap)) {
-      object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl)
+      object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl, progress)
     }
     vcov.full <- stats::cov(object$bootstrap$estimates)
   } else {

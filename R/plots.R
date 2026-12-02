@@ -221,7 +221,7 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
     if (se) se.mat <- effects.mat
     for (i in seq_len(nrow(x.eval))) {
       margins <- effects.fmlogit(object, effect = effect, varlist = varlist,
-                                 at = x.eval[i, -1L], se = se, R = R)
+                                 at = x.eval[i, -1L], se = se, R = R, progress = TRUE)
       result <- wtp(margins, wtp.vec)
       effects.mat[i, ] <- if (se) result$wtp[, "Estimate"] else result$wtp[1L, ]
       if (se) se.mat[i, ] <- result$wtp[, "Std. Error"]

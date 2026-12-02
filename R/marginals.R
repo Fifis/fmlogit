@@ -31,9 +31,12 @@
 #'   cluster bootstrap, in original or retained row order. Defaults to the
 #'   cluster identifiers saved in the fitted model.
 #' @param parallel Bootstrap parallel mode: \code{"no"}, \code{"multicore"},
-#'   or \code{"snow"}. Passed to \code{boot::boot()}.
+#'   or \code{"snow"}, as in \code{boot::boot()}.
 #' @param ncpus Number of bootstrap worker processes.
 #' @param cl Optional cluster used by the \code{"snow"} bootstrap mode.
+#' @param progress Show percentage progress for bootstrap refits and effect
+#'   evaluations? Defaults to \code{interactive()}; use \code{TRUE} in scripts
+#'   or \code{FALSE} to suppress the bars.
 #' @param ... Unused additional arguments.
 #'
 #' @details
@@ -71,6 +74,9 @@
 #' original weight, or whole clusters when identifiers are supplied. Each row
 #' or cluster is equally likely to be drawn; the weights enter refitting but
 #' do not determine the resampling probabilities.
+#' Progress counts attempted refits, including failures, and advances in batches
+#' in the main process with parallel workers. Saved refits are reused without
+#' optimisation; their effect evaluations have a separate progress bar.
 #'
 #' For \code{marg.type = "aveacr"}, each coefficient refit is evaluated over
 #' the original retained covariate rows and averaged with the original
@@ -159,8 +165,12 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
                             marg.type = "atmean", se = FALSE,
                             varlist = NULL, at = NULL, R = 1000, seed = 1,
                             cluster = NULL, parallel = c("no", "multicore", "snow"),
-                            ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
+                            ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                            progress = interactive(), ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
+  if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
+    stop("'progress' must be TRUE or FALSE.")
+  }
   effect <- match.arg(effect)
   marg.type <- match.arg(marg.type, c("atmean", "aveacr"))
   if (is.logical(se) && length(se) == 1L && !is.na(se)) {
@@ -290,7 +300,8 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   if (has.se) {
     object <- modelInference(object,
       se = if (identical(requested.method, "KR")) NULL else requested.method,
-      cluster = cluster, R = R, seed = seed, parallel = parallel, ncpus = ncpus, cl = cl)
+      cluster = cluster, R = R, seed = seed, parallel = parallel, ncpus = ncpus, cl = cl,
+      progress = progress)
     se.method <- if (is.null(requested.method)) object$se.method else requested.method
   }
   analytical <- se.method %in% c("HC", "CR")
@@ -352,7 +363,12 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
       }
       draws <- nrow(theta.draws)
       marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
-      for (r in seq_len(draws)) marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+      bar <- if (se.method == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
+      on.exit(if (!is.null(bar)) close(bar), add = TRUE)
+      for (r in seq_len(draws)) {
+        marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+        if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
+      }
       # Observation weights have already entered each effect. Draws use ordinary covariance.
       effect.vcov <- stats::cov(marg.draws)
     }

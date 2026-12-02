@@ -712,9 +712,22 @@ argument, so repeated summaries need no new optimisation.
 
 The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus
 `ncpus` and an optional `cl` for snow workers, as in `boot::boot()`. For
-example, add `parallel = "snow", ncpus = 2` to the fit above to use two
-processes, including on Windows; multi-core operation is unavailable there.
+example, use two processes and display percentage progress as follows:
+
+```r
+fit.boot2 <- fmlogit(y, x, weights = weights, cluster = cluster,
+                    boot = TRUE, R = 96, seed = 123, print.level = 0,
+                    parallel = "snow", ncpus = 4, progress = TRUE)
+```
+
+Snow workers also work on Windows; multicore operation is unavailable there.
 These controls also apply when effects or summaries first request a bootstrap.
+Progress defaults to `interactive()`; use `progress = TRUE` in scripts or
+`progress = FALSE` to suppress the bars. Refitting percentages count attempted
+replications, including failures. Parallel bars advance after batches complete
+in the main process. Saved refits are reused without new optimisation;
+calculating bootstrap effects from them can display a separate evaluation bar.
+Supplying only `progress` to a summary retains its stored inference.
 
 The printed examples above select the simulation-based **Krinsky–Robb
 method** explicitly with `se = "KR"`. It draws the entire non-baseline

@@ -30,6 +30,9 @@
 #'   \code{"multicore"}, or \code{"snow"}.
 #' @param ncpus Number of processes for bootstrap parallelisation.
 #' @param cl Optional cluster for \code{parallel = "snow"}.
+#' @param progress Show percentage progress when bootstrap work is requested?
+#'   Defaults to \code{interactive()}; use \code{TRUE} in scripts or
+#'   \code{FALSE} to suppress the bars. This argument alone retains stored inference.
 #' @param ... Unused additional arguments.
 #' @return For fitted models and margins, a list with \code{estimates} and
 #'   optional descriptive fields, or a data frame when \code{list = FALSE}.
@@ -59,6 +62,9 @@
 #' specification in current margins objects. Fit with \code{boot = TRUE} to
 #' save bootstrap replications for reuse across summaries. A bootstrap computed
 #' only for a summary is available through \code{attr(result, "bootstrap")}.
+#' Progress counts attempted refits, including failures; parallel bars advance
+#' after batches complete in the main process. Saved refits are not rerun.
+#' Recomputing bootstrap effects can show a separate evaluation bar.
 #' Bootstrap coefficient refits resample complete outcome/covariate rows, or
 #' whole clusters, carrying their original weights. Average-effect summaries
 #' evaluate those refits on the original covariates with the original averaging
@@ -118,12 +124,17 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
                             sigcode = c(0.1, 0.05, 0.01, 0.001), print = FALSE,
                             se = NULL, cluster = NULL, R = 1000, seed = 1,
                             parallel = c("no", "multicore", "snow"),
-                            ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
+                            ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                            progress = interactive(), ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit object.")
+  if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
+    stop("'progress' must be TRUE or FALSE.")
+  }
   if (!is.null(se) || !is.null(cluster) || !missing(R) || !missing(seed) ||
       !missing(parallel) || !missing(ncpus) || !is.null(cl)) {
     object <- modelInference(object, se = se, cluster = cluster, R = R, seed = seed,
-                             parallel = parallel, ncpus = ncpus, cl = cl)
+                             parallel = parallel, ncpus = ncpus, cl = cl,
+                             progress = progress)
   }
   ynames <- names(object$estimates)
   xnames <- rownames(object$estimates[[1L]])
@@ -193,8 +204,12 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
                                     print = FALSE, se = NULL, cluster = NULL,
                                     R = 1000, seed = 1,
                                     parallel = c("no", "multicore", "snow"),
-                                    ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
+                                    ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                                    progress = interactive(), ...) {
   if (!inherits(object, "fmlogit.margins")) stop("'object' must be an fmlogit.margins object.")
+  if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
+    stop("'progress' must be TRUE or FALSE.")
+  }
   if (!is.null(se) || !is.null(cluster) || !missing(R) || !missing(seed) ||
       !missing(parallel) || !missing(ncpus) || !is.null(cl)) {
     if (is.null(object$model) || is.null(object$specification)) {
@@ -208,7 +223,7 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
       if (!is.null(cluster) && (identical(se, "HC") || identical(se, FALSE))) se <- "CR"
     }
     override <- list(se = se, cluster = cluster, R = R, seed = seed,
-                      parallel = parallel, ncpus = ncpus, cl = cl)
+                      parallel = parallel, ncpus = ncpus, cl = cl, progress = progress)
     object <- do.call(effects.fmlogit,
                       c(list(object = object$model), object$specification, override))
   }

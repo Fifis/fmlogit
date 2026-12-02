@@ -12,7 +12,7 @@ Description: Estimation and inference for the fractional multinomial logit
              Mullahy (2015) <doi:10.1515/jem-2012-0006>.
 Depends:
     R (>= 3.3.0)
-Imports: Rdpack, boot, graphics, maxLik, stats
+Imports: Rdpack, boot, graphics, maxLik, parallel, stats, utils
 RdMacros: Rdpack
 Suggests:
     testthat (>= 3.0.0),

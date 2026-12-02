@@ -182,7 +182,9 @@ initEst <- function(y, x, weights = NULL) {
 #' @param parallel Bootstrap parallel mode: `"no"`, `"multicore"`, or `"snow"`,
 #'   as in [boot::boot()]. Multicore operation is unavailable on Windows.
 #' @param ncpus Number of bootstrap processes; defaults to `getOption("boot.ncpus", 1L)`.
-#' @param cl Optional cluster for `parallel = "snow"`, passed to [boot::boot()].
+#' @param cl Optional cluster for `parallel = "snow"`, as in [boot::boot()].
+#' @param progress Show percentage progress for bootstrap work? Defaults to
+#'   `interactive()`. Use `TRUE` in scripts or `FALSE` to suppress the bar.
 #' @param ... Additional arguments forwarded to [maxLik::maxLik()].
 #'
 #' @details
@@ -273,6 +275,9 @@ initEst <- function(y, x, weights = NULL) {
 #' vectors. Summary methods can select another inference method without changing
 #' the fitted object. Supplying `boot = TRUE` saves the refits for reuse in
 #' coefficient and marginal-effect summaries, avoiding repeated optimisation.
+#' The progress bar counts attempted refits, including failures. With parallel
+#' workers, it advances after batches complete in the main process. Reusing
+#' saved refits does not repeat optimisation or show a refitting bar.
 #' When calculating average partial effects from these refits,
 #' [effects.fmlogit()] uses the original retained covariates and original
 #' averaging weights. This follows the evaluation convention of
@@ -343,15 +348,19 @@ initEst <- function(y, x, weights = NULL) {
 #'
 #' # Parallel bootstrap, including on Windows
 #' \dontrun{
-#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 1000,
-#'                  parallel = "snow", ncpus = 2, print.level = 0)
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
+#'                  parallel = "snow", ncpus = 2, progress = TRUE, print.level = 0)
 #' }
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
                     reltol = 1e-8, print.level = 1L, se = NULL, boot = FALSE,
                     R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
-                    ncpus = getOption("boot.ncpus", 1L), cl = NULL, ...) {
+                    ncpus = getOption("boot.ncpus", 1L), cl = NULL,
+                    progress = interactive(), ...) {
   if (!is.logical(boot) || length(boot) != 1L || is.na(boot)) stop("'boot' must be TRUE or FALSE.")
+  if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
+    stop("'progress' must be TRUE or FALSE.")
+  }
   if (is.null(se)) se <- if (is.null(cluster)) "HC" else "CR"
   se <- match.arg(se, c("HC", "CR", "boot"))
   if (se == "CR" && is.null(cluster)) stop("'se = \"CR\"' requires cluster identifiers.")
@@ -500,8 +509,10 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     fitted.values = p,
     fit.control = list(method = method, iterlim = iterlim, reltol = reltol, arguments = list(...))
   ), class = "fmlogit")
-  if (boot || se == "boot") object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl)
-  modelInference(object, se = se)
+  if (boot || se == "boot") {
+    object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl, progress = progress)
+  }
+  modelInference(object, se = se, progress = progress)
 }
 
 #' Extract the full joint covariance matrix of an fmlogit fit

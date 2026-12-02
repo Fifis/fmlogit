@@ -18,6 +18,7 @@
 
 # fmlogit 3.1.0
 
+* Feature: added optional percentage progress bars for bootstrap refits and effect evaluations, including parallel refits; enabled by default in interactive sessions
 * Feature: packaged `citybudget` data and added an example reproducing the published Stata numerical reference
 * Feature: added analytical delta-method standard errors for partial effects using the exact Jacobian and joint HC0 or CR0 covariance
 * Feature: added row and whole-cluster pairs bootstraps, with saved refits shared by coefficient and partial-effect inference
