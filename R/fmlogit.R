@@ -139,7 +139,7 @@ initEst <- function(y, x, weights = NULL) {
 #'
 #' @param y Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`.
 #'   The first column is automatically treated as the baseline.
-#'   Values must lie in [0, 1]. Each row must sum to one.
+#'   Values must lie in \[0, 1\]. Each row must sum to one.
 #'   Departures above `1e-6` give a warning.
 #'   All rows are re-normalised in any case for accuracy.
 #' @param x `N`-row matrix or data frame of regressors. Numeric, factor, and
@@ -261,16 +261,25 @@ initEst <- function(y, x, weights = NULL) {
 #' applied. Asymptotic Wald inference may be unreliable when the number of
 #' clusters is small or when a few clusters dominate the sample.
 #'
-#' Bootstrap inference samples observations uniformly with replacement, or
-#' samples whole clusters when cluster identifiers are supplied. Original
-#' observation weights travel with the sampled rows; they are not treated as sampling
-#' probabilities. Each refit uses the original design columns and the fitted
-#' coefficients as starting values. Failed or non-convergent refits are counted
+#' Bootstrap inference draws complete observations with replacement, keeping
+#' all outcome shares, covariate values and the original weight together.
+#' With cluster identifiers, it draws whole clusters and retains all their
+#' rows. Rows or clusters have equal resampling probabilities; supplied weights
+#' enter the refitted likelihood. Each refit uses the sampled design rows,
+#' keeps the same design-column specification, and starts from the fitted
+#' coefficients. Failed or non-convergent refits are counted
 #' and omitted with a warning; at least two successful refits are required.
 #' The covariance is the ordinary sample covariance of the successful coefficient
 #' vectors. Summary methods can select another inference method without changing
 #' the fitted object. Supplying `boot = TRUE` saves the refits for reuse in
 #' coefficient and marginal-effect summaries, avoiding repeated optimisation.
+#' When calculating average partial effects from these refits,
+#' [effects.fmlogit()] uses the original retained covariates and original
+#' averaging weights. This follows the evaluation convention of
+#' \insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+#' approaches (b) and (c); his approach (a) instead averages over resampled
+#' covariates. The effect calculation holds evaluation data fixed, although
+#' coefficient refitting resamples both outcomes and covariates.
 #'
 #' @return An object of class `"fmlogit"`. `raw.estimates` contains the stacked
 #'   non-baseline coefficients; `estimates` contains their selected Wald tables.

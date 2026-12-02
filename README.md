@@ -664,18 +664,51 @@ $expl
 [1] "marginal effect weighted average across observations, bootstrap standard error calculated"
 ```
 
-The pairs bootstrap samples rows uniformly with replacement, or whole
-clusters when identifiers are supplied, carrying their original weights.
-It uses the sample covariance of successful coefficient refits. Failed or
-non-convergent refits are omitted with a warning; at least two must succeed.
+The pairs bootstrap draws complete observations with replacement: all
+outcome shares, covariate values and the original weight travel together.
+Each row is equally likely to be drawn. With cluster identifiers, we draw
+whole clusters with equal probability and retain every row within each
+sampled cluster. We refit the coefficients on each resample, using the
+sampled rows and their weights. The weights do not determine the
+probability of drawing a row or cluster.
+
+For average partial effects (`marg.type = "aveacr"`), we then return to the
+original retained observations. Each coefficient refit is used to calculate
+effects at those original covariate values, and we average them using the
+original normalised weights. We do not average over the resampled rows.
+For `"atmean"`, every refit is evaluated at the same original mean profile
+or explicit `at` profile. The profiles and discrete-change endpoints are
+not recomputed from each resample.
+
+[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006) distinguishes three
+approaches to bootstrap inference for average partial effects in Appendix 1,
+pp. 95--96. All three resample observations and refit the coefficients; they
+differ in how each refit's effects are averaged:
+
+| Approach | Covariate values used for averaging | Averaging weights |
+|:---|:---|:---|
+| (a) | Resampled rows | Equal |
+| (b) | Original rows | Equal |
+| (c) | Original rows | Original weights |
+
+The package follows the evaluation convention of **(b)** with equal
+weights and **(c)** with unequal weights. Mullahy's Tables 4 and 7 use
+**(c)**. In this package, supplied weights also enter coefficient
+estimation and bootstrap refitting; his application describes survey
+weights for APE averaging. Thus the fixed evaluation convention agrees,
+while the use of weights in estimation is a separate modelling choice.
+Approach **(a)** also allows the empirical covariate distribution to vary;
+that additional source of uncertainty is not included here.
+
+Coefficient SEs use the sample covariance of successful refits; effect SEs
+use the sample covariance of their effects on the original evaluation data.
+Failed or non-convergent refits are omitted with a warning; at least two must succeed.
 `fit.boot$bootstrap` saves successful `estimates`, a logical `success`
 vector for all attempts, the resampling `units`, and the native `boot`
 object in `result`. Its final `result$t` column records convergence codes;
 `boot::boot.array(fit.boot$bootstrap$result, indices = TRUE)` recovers sampled unit indices.
 Effects reuse all successful saved coefficients regardless of their `R`
-argument, so repeated summaries need no new optimisation. Their evaluation
-design, weights, weighted means, explicit profiles, and discrete endpoints
-stay fixed at the original values.
+argument, so repeated summaries need no new optimisation.
 
 The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus
 `ncpus` and an optional `cl` for snow workers, as in `boot::boot()`. For
@@ -704,9 +737,9 @@ All three methods preserve covariance across outcomes and covariates.
 for each selected covariate, and
 `ame$weights` retains the observation weights used for averaging.
 
-These SEs describe coefficient uncertainty while holding the observed
-covariates and weights, or the chosen reference profile, fixed. They do
-not describe the spread of individual effects across the sample. They
+These effect SEs describe coefficient uncertainty while holding the
+evaluation covariates and averaging weights, or the chosen reference
+profile, fixed. They do not describe the spread of individual effects across the sample. They
 use normal Wald tests. For bootstrap or Krinsky--Robb simulation, set a seed
 for reproducibility and increase `R` if Monte Carlo variation is appreciable.
 The default is `seed = 1`, so these simulations are
@@ -717,8 +750,9 @@ The reported z statistics divide each effect estimate by its selected
 SE; p-values use the standard normal distribution. Approximate 95% Wald
 intervals can be formed as the estimate plus or minus 1.96 SEs. These are
 different from percentile or bootstrap-t intervals, which the package does
-not report. Wulff uses the delta method in his examples; Mullahy illustrates
-bootstrap inference for average partial effects.
+not report. Wulff uses the delta method in his examples. Mullahy's Tables 4
+and 7 report Hansen C2 bootstrap confidence intervals; the package uses
+normal Wald inference, so its intervals need not agree with those tables.
 
 ### Weighted aggregates of effects
 
@@ -854,7 +888,7 @@ on the same unit; the groups must be independent of one another.
 Observation weights alone do not specify this grouping. The cluster
 option does not account for survey strata or finite-population corrections.
 Population-average effects may also require accounting for uncertainty in
-the covariate distribution, beyond the fixed-design simulation provided here.
+the covariate distribution; the calculations here hold the evaluation data fixed.
 Ordinary likelihood-ratio procedures for fully specified probability
 models should not be applied automatically to the quasi-likelihood.
 
@@ -893,7 +927,7 @@ stored results.
   using fractional logit methodology. In H. S. Mahmassani (Ed.),
   *[Transportation and Traffic Theory: Flow, Dynamics and Human
   Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*,
-  pp. 507–524. Elsevier.
+  pp. 507--524. Elsevier.
   An application to daily time allocation.
   
 - **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).** [Cluster-robust inference:

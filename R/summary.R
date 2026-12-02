@@ -59,9 +59,22 @@
 #' specification in current margins objects. Fit with \code{boot = TRUE} to
 #' save bootstrap replications for reuse across summaries. A bootstrap computed
 #' only for a summary is available through \code{attr(result, "bootstrap")}.
+#' Bootstrap coefficient refits resample complete outcome/covariate rows, or
+#' whole clusters, carrying their original weights. Average-effect summaries
+#' evaluate those refits on the original covariates with the original averaging
+#' weights, following the evaluation convention in
+#' \insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+#' approaches (b) and (c); the fitted coefficients vary, but these evaluation
+#' data do not. Approach (a), which averages over resampled covariates, is not
+#' implemented. See \code{\link{effects.fmlogit}} for the weighting details.
+#' Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
+#' standard errors and normal Wald inference.
 #' The significance symbols follow the stored two-sided normal p-values.
 #' Fitted-model summaries report the maximised quasi-log-likelihood, rather
 #' than a likelihood for a fully specified distribution.
+#'
+#' @references
+#' \insertAllCited{}
 #'
 #' @examples
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))

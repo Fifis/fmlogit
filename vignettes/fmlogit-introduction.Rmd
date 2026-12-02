@@ -361,10 +361,14 @@ observations inside each draw's effect calculation, not to the draws
 themselves. Reported point estimates remain $a_k(\hat\theta)$, rather
 than the simulation mean.
 
-For bootstrap inference, `fmlogit()` samples rows uniformly with replacement,
-or whole clusters when identifiers are supplied, carrying their original
-weights. The weights are not resampling probabilities. It refits the same
-design columns and computes the ordinary sample covariance of successful
+For bootstrap inference, `fmlogit()` draws complete observations with
+replacement: each draw keeps all outcome shares, covariate values and the
+original weight together. Each row is equally likely to be drawn. With
+cluster identifiers, it draws whole clusters with equal probability and
+retains all their rows. It refits the coefficients on these sampled rows,
+with the same design-column specification. The weights enter the refitted
+likelihood; they do not determine resampling probabilities. Coefficient
+SEs use the ordinary sample covariance of successful
 coefficient estimates. Failed or non-convergent refits are omitted with a
 warning, and at least two successful refits are required. Setting
 `boot = TRUE` saves these refits while retaining the selected coefficient
@@ -382,10 +386,14 @@ summary(ame.boot)
 vector for attempted refits, `units` mapping resampling units to retained
 rows, and a native `boot` object in `result`. The last column of `result$t`
 contains convergence codes, and `boot::boot.array(..., indices = TRUE)`
-recovers sampled unit indices. Bootstrap effect inference evaluates all successful saved
-coefficient refits on the original design. The observation weights,
-weighted mean profiles, explicit `at` values, and discrete endpoints remain
-fixed; they are not recomputed from each resample. Saved refits are reused
+recovers sampled unit indices. For `marg.type = "aveacr"`, we evaluate
+each successful coefficient refit over the original retained covariates
+and average the effects with the original normalised weights. We do not
+average over the resampled rows. For `"atmean"`, we use the same original
+weighted mean or explicit `at` profile for every refit. Profiles and
+discrete endpoints are not recomputed from each resample. This follows
+Mullahy's fixed-evaluation approaches (b) and (c), described below.
+Saved refits are reused
 regardless of the later `R` argument, avoiding repeated optimisation.
 
 Bootstrap controls follow `boot::boot()`: `parallel = "no"`, `"multicore"`,
@@ -406,8 +414,9 @@ stores each $J$-by-$J$ outcome covariance block $C_k$ in `cov.list`, and
 the joint covariance across all selected effects in `vcov.full`.
 
 Krinsky--Robb relies on an estimated asymptotic normal distribution, rather
-than a known finite-sample distribution. All three methods hold the observed
-design and weights, or chosen profile, fixed. Inference for a population-average effect
+than a known finite-sample distribution. All three effect-uncertainty methods
+hold the evaluation covariates and averaging weights, or chosen profile,
+fixed. Inference for a population-average effect
 may also need to allow for uncertainty in the covariate distribution, as
 explained below.
 
@@ -415,8 +424,9 @@ Reported $z$ statistics divide the point estimate by its selected standard
 error; two-sided p-values use the standard normal approximation. Wald
 intervals, such as the estimate plus or minus 1.96 standard errors,
 use this same approximation. The package does not report percentile or
-bootstrap-t intervals. Mullahy (2015) additionally illustrates bootstrap
-inference. For simulations, `seed = 1` is the default and preserves the
+bootstrap-t intervals. Mullahy's Tables 4 and 7 report Hansen C2 bootstrap
+intervals; this package reports SEs and normal Wald inference. For
+simulations, `seed = 1` is the default and preserves the
 caller's random-number generator state. Use `seed = NULL` with `set.seed()`
 to control simulations externally, and increase `R` when Monte Carlo
 variation is appreciable.
@@ -485,13 +495,30 @@ effect. Uncertainty for
 that population target generally has an additional contribution because
 the covariate distribution was itself sampled.
 
-Mullahy's Appendix 1 distinguishes resampling both coefficients and
-covariates from varying coefficients while holding the evaluation
-profiles fixed. The [Stata margins manual](https://www.stata.com/manuals/rmargins.pdf)
-similarly distinguishes conditional covariance from its
-`vce(unconditional)` calculation. `fmlogit` implements the former
-interpretation with analytical, Krinsky--Robb, and bootstrap inference;
-it does not implement unconditional effect covariance.
+Mullahy (2015, Appendix 1, pp. 95–96) gives three bootstrap approaches for
+average partial effects. Each resamples observations and refits the
+coefficients. In approach **(a)**, effects are averaged over the resampled
+covariates. Approach **(b)** instead averages over the original covariates
+with equal weights. Approach **(c)** samples observations uniformly and
+uses the original covariates and original averaging weights. His Tables 4
+and 7 use **(c)**.
+
+For `marg.type = "aveacr"`, the package follows the evaluation convention
+of **(b)** with equal weights and **(c)** with unequal weights. Supplied
+weights also enter its coefficient estimation and bootstrap refits;
+Mullahy's application describes survey weights for APE averaging. The
+choice of weights for estimation is therefore distinct from the fixed
+evaluation convention shared by these calculations. The package also
+allows whole-cluster resampling when observations within clusters may
+be dependent.
+
+Thus bootstrap refitting resamples both outcomes and covariates, but the
+subsequent effect calculation uses the original evaluation data. It does
+not include the variation in the empirical covariate distribution covered
+by approach **(a)**. The [Stata margins manual](https://www.stata.com/manuals/rmargins.pdf)
+also distinguishes conditional covariance from `vce(unconditional)`.
+The package's analytical, Krinsky--Robb and bootstrap effect inference
+holds the evaluation data fixed.
 
 For a compact illustration, consider marginal effects or discrete effects
 with prespecified endpoints. Suppose observations, including their known

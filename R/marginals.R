@@ -66,15 +66,43 @@
 #' covariance matrices and avoids arbitrary eigenvector signs.
 #'
 #' Bootstrap inference evaluates each successful saved coefficient refit, or
-#' first creates bootstrap refits when none are saved. The design, weights,
-#' evaluation profiles and discrete endpoints are fixed at their original
-#' values for every analytical, Krinsky-Robb and bootstrap calculation. Thus
-#' inference measures coefficient estimation uncertainty conditional on this
-#' evaluation design. It does not estimate uncertainty in the covariate
-#' distribution, survey stratification or finite-population corrections.
+#' first creates bootstrap refits when none are saved. Refitting resamples
+#' complete observations, including all outcome shares, covariates and the
+#' original weight, or whole clusters when identifiers are supplied. Each row
+#' or cluster is equally likely to be drawn; the weights enter refitting but
+#' do not determine the resampling probabilities.
+#'
+#' For \code{marg.type = "aveacr"}, each coefficient refit is evaluated over
+#' the original retained covariate rows and averaged with the original
+#' normalised weights. The effect calculation does not use the resampled
+#' rows. For \code{"atmean"}, the original weighted mean or explicit
+#' \code{at} profile is used for every refit. Profiles and discrete endpoints
+#' are not recomputed from each resample.
+#'
+#' \insertCite{mullahy2015multivariate;textual}{fmlogit}, Appendix 1,
+#' pp. 95--96, distinguishes approaches (a), (b) and (c) for average partial
+#' effects. Approach (a) averages over the resampled covariates; (b) averages
+#' over the original covariates with equal weights; (c) uses the original
+#' covariates and averaging weights. All three refit the coefficients on
+#' resampled observations. The package follows the evaluation convention of
+#' (b) with equal weights and (c) with unequal weights. His Tables 4 and 7
+#' use (c). Here, supplied weights also enter coefficient estimation and
+#' bootstrap refitting; his application describes survey weights for APE
+#' averaging. These weighting choices should be distinguished when comparing
+#' applications.
+#'
+#' Analytical, Krinsky-Robb and bootstrap effect SEs all hold the evaluation
+#' covariates and averaging weights fixed. They measure coefficient uncertainty
+#' for these evaluation data. They do not include the additional variation in
+#' the covariate distribution covered by approach (a), survey stratification
+#' or finite-population corrections. Mullahy's tables use Hansen C2 bootstrap
+#' intervals; the package reports SEs and normal Wald inference.
 #' A supplied seed preserves the caller's RNG state; use \code{seed = NULL}
 #' to control reproducibility externally. All z statistics and two-sided
 #' p-values use a normal approximation.
+#'
+#' @references
+#' \insertAllCited{}
 #'
 #' @return An object of class \code{"fmlogit.margins"} with:
 #' \describe{
