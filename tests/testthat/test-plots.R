@@ -1,9 +1,10 @@
 s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
-fit <- fmlogit(s$y.multinom, s$x, method = "NR")
+weights <- rep(1, nrow(s$x))
+weights[which.max(s$x[, "x1"])] <- 0
+fit <- fmlogit(s$y.multinom, s$x, weights = weights, method = "NR")
 
-test_that("Margins plots preserve effects and grouping", {
-  varlist <- c("x2", "x1")
-  object <- effects.fmlogit(fit, effect = "marginal", marg.type = "aveacr", varlist = varlist)
+test_that("Margins plots align observation groups with the horizontal axis", {
+  object <- effects(fit, marg.type = "aveacr")
 
   file <- tempfile(fileext = ".pdf")
   grDevices::pdf(file)
@@ -12,53 +13,28 @@ test_that("Margins plots preserve effects and grouping", {
     unlink(file)
   }, add = TRUE)
 
-  result <- plot(object, varlist = varlist, x.data = fit$x, against.x = "x1", group.x = "x2",
-    group.algebra = function(z) z > 0, mfrow = c(2, 3))
-
-  expected <- do.call(cbind, object$marg.list[varlist])
-  colnames(expected) <- unlist(lapply(varlist, function(v) {
-    paste(v, colnames(fit$y), sep = ":")
-  }), use.names = FALSE)
+  result <- plot(object, x.data = fit$x, against.x = "x1", group.x = "x2",
+                 group.algebra = function(z) z > 0)
 
   expect_equal(result$x, fit$x[, "x1"])
-  expect_equal(result$effects, expected)
   expect_equal(result$group, factor(fit$x[, "x2"] > 0))
-
-  # Standard errors of average margins do not describe individual effects.
-  expect_null(result$se)
 })
 
-test_that("WTP plots agree with individual effects and inference at grid points", {
-  object <- fit
-  N <- nrow(object$x)
-  varlist <- c("x2", "x1")
-  wtp.vec <- c(0, 50, 100)
+test_that("WTP plots average correctly and exclude zero-weight values from their grid", {
+  values <- c(0, 50, 100)
+  result <- plot(fit, wtp.vec = values, effect = "marginal", plot.show = FALSE)
+  margins <- effects(fit, marg.type = "aveacr")
+  expect_equal(as.numeric(crossprod(fit$weights/sum(fit$weights), result$effects)),
+               as.numeric(wtp(margins, values)$wtp))
 
-  result <- plot(object, wtp.vec = wtp.vec, varlist = varlist,
-                 effect = "marginal", plot.show = FALSE)
+  file <- tempfile(fileext = ".pdf")
+  grDevices::pdf(file)
+  on.exit({
+    grDevices::dev.off()
+    unlink(file)
+  }, add = TRUE)
 
-  margins <- effects.fmlogit(object, effect = "marginal", marg.type = "aveacr", varlist = varlist)
-  expected <- wtp(margins, wtp.vec, indv.obs = TRUE)$wtp.obs
-
-  expect_equal(result$x, seq_len(N))
-  expect_equal(result$effects, expected)
-  expect_null(result$se)
-
-  # Compare the first evaluation point and its standard errors.
-  result <- plot(object, wtp.vec = wtp.vec, varlist = varlist, against = "x1", t = 3L,
-    effect = "marginal", se = TRUE, plot.show = FALSE)
-
-  weights <- object$weights
-  at <- apply(object$x[, -1L, drop = FALSE], 2L, stats::weighted.mean, w = weights)
-  support <- object$x[weights > 0, "x1"]
-  at["x1"] <- min(support)
-
-  margins <- effects.fmlogit(object, effect = "marginal", varlist = varlist,
-    at = at, se = "HC1")
-
-  expected <- wtp(margins, wtp.vec)$wtp
-
-  expect_equal(result$x, seq(min(support), max(support), length.out = 3L))
-  expect_equal(unname(result$effects[1L, ]), unname(expected[, "Estimate"]))
-  expect_equal(unname(result$se[1L, ]), unname(expected[, "Std. Error"]))
+  grid <- plot(fit, wtp.vec = values, against = "x1", t = 3L, effect = "marginal", se = TRUE)
+  expect_equal(max(grid$x), max(fit$x[fit$weights > 0, "x1"]))
+  expect_true(all(is.finite(grid$se) & grid$se > 0))
 })

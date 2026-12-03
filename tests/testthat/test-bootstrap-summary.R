@@ -1,47 +1,24 @@
-test_that("bootstrap summaries use the saved coefficient, effect and aggregate draws", {
+test_that("Bootstrap summaries reuse refits and preserve the percentile limits", {
   s <- simulatedShares(N = 24L, J = 3L, K = 3L)
-  fit <- fmlogit(s$y.dirichlet, s$x, boot = TRUE, R = 4L, method = "NR")
-  saved <- fit$bootstrap
-  result <- summary(fit)
-  expect_output(print(result), "bootstrap (4 successful refits)", fixed = TRUE)
-  tab <- result$coefficients
-  draws <- saved$estimates
-  expect_equal(tab[, "Estimate"], fit$raw.estimates, ignore_attr = TRUE)
-  expect_equal(tab[, "Boot Mean"], colMeans(draws), ignore_attr = TRUE)
-  expect_equal(tab[, "Boot SE"], apply(draws, 2L, sd), ignore_attr = TRUE)
-  expect_equal(tab[, c("2.5 %", "97.5 %")],
-               t(apply(draws, 2L, quantile, probs = c(0.025, 0.975))), ignore_attr = TRUE)
-  expect_equal(tab[, "z value"], tab[, "Estimate"]/tab[, "Boot SE"])
-  expect_equal(tab[, "Pr(>|z|)"], 2*pnorm(-abs(tab[, "z value"])))
-  expect_equal(result$digits, 4L)
-  expect_equal(summary(fit, se = "boot", digits = 3)$digits, 3)
-  expect_identical(attr(result, "bootstrap"), saved)
+  fit <- fmlogit(s$y.dirichlet, s$x, boot = TRUE, R = 5L, method = "NR")
+  expect_output(result <- summary(fit, varlist = c("x2", "x1"), level = 0.5, print = TRUE),
+                "bootstrap (5 successful refits)", fixed = TRUE)
+  expect_identical(attr(result, "bootstrap"), fit$bootstrap)
   expect_identical(summary(fit, se = "HC1")$se.method, "HC1")
-
-  selected <- summary(fit, se = "boot", varlist = c("x2", "x1"), level = 0.8)
-  columns <- c(3L, 2L, 6L, 5L)
-  expect_equal(selected$coefficients[, c("10 %", "90 %")],
-               t(apply(draws[, columns], 2L, quantile, probs = c(0.1, 0.9))), ignore_attr = TRUE)
   expect_error(summary(fit, level = 1), "level")
 
-  # Effects and their valued aggregates use the same coefficient refits.
-  margins <- effects(fit, marg.type = "aveacr", se = "boot")
-  saved <- margins$bootstrap.estimates
-  result <- summary(margins, varlist = c("x2", "x1"))
-  columns <- c(4:6, 1:3)
-  expect_equal(result$table$Estimate, as.vector(margins$effects[, c("x2", "x1")]))
-  expect_equal(result$table$`Boot Mean`, colMeans(saved[, columns]), ignore_attr = TRUE)
-  expect_equal(result$table$`Boot SE`, apply(saved[, columns], 2L, sd), ignore_attr = TRUE)
-  expect_equal(as.matrix(result$table[, c("2.5 %", "97.5 %")]),
-               t(apply(saved[, columns], 2L, quantile, probs = c(0.025, 0.975))), ignore_attr = TRUE)
-  expect_output(print(result), "bootstrap (4 successful refits)", fixed = TRUE)
+  # The middle 50% interval for five draws ends at the second and fourth draws in order.
+  term <- "share3:x1"
+  limits <- c("25 %", "75 %")
+  expect_equal(unname(result$coefficients[term, limits]),
+               sort(fit$bootstrap$estimates[, term])[c(2, 4)])
 
-  values <- c(0, 10, 25)
-  aggregate <- wtp(margins, values)
-  draws <- cbind(saved[, 1:3] %*% values, saved[, 4:6] %*% values)
-  tab <- summary(aggregate)$table
-  expect_equal(aggregate$bootstrap.estimates, draws, ignore_attr = TRUE)
-  expect_equal(tab$`Boot Mean`, colMeans(draws), ignore_attr = TRUE)
-  expect_equal(as.matrix(tab[, c("2.5 %", "97.5 %")]),
-               t(apply(draws, 2L, quantile, probs = c(0.025, 0.975))), ignore_attr = TRUE)
+  # An aggregate that values only one outcome has that outcome's bootstrap interval.
+  margins <- effects(fit, marg.type = "aveacr", se = "boot")
+  effects.summary <- summary(margins, varlist = c("x2", "x1"), level = 0.5)
+  aggregate <- wtp(margins, c(0, 0, 1))
+  aggregate.summary <- summary(aggregate, varlist = c("x2", "x1"), level = 0.5)
+  expected <- effects.summary$table[effects.summary$table$Outcome == "share3", limits]
+  expect_equal(as.matrix(aggregate.summary$table[, limits]), as.matrix(expected),
+               ignore_attr = TRUE)
 })

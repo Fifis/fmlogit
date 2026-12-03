@@ -6,7 +6,8 @@
 - Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
 - Make sure that all `\eqn`s and `deqn`s in the documentation have a plain-text fall-back.
 - DEV: Ensure unit-test coverage >90%
-- DEV: try to write as few unit tests as possible that provide as much coverage as possible
+- DEV: try to write as few unit tests as possible that provide as much coverage as possible. Alter several arguments
+  at a time to cover as many branches as possible in one call. Avoid tests that re-implement the definition verbatim.
 - DEV: Check correspondence between functions and their documentation (which might be
   lagging behind the developments) and the main README
 - DEV: with each minor release, try choosing different sample sizes (40, 50, 60, 70), optimiser (BFGS, BHHH, NR),

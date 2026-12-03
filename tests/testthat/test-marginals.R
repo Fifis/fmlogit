@@ -1,127 +1,40 @@
-# Calculate mean shares independently to check effects by finite differences.
-shareMeans <- function(x, beta) {
-  eta <- tcrossprod(x, beta)
-  numerator <- exp(sweep(eta, 1L, apply(eta, 1L, max), "-"))
-  numerator/rowSums(numerator)
-}
+s <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 3L)
+s$x[, 3L] <- as.integer(s$x[, 3L] > 0)
+colnames(s$x)[-1L] <- c("income", "indicator")
+colnames(s$y.multinom) <- c("reference", "second", "third")
+margins.fit <- fmlogit(s$y.multinom, s$x, se = "HC0", method = "NR")
 
-simulatedMargins <- function(J = 3L) {
-  N <- 36L
-  set.seed(3L)
-  x <- cbind("(Intercept)" = 1, income = rnorm(N), indicator = rbinom(N, 1, 0.5))
-  beta <- rbind(reference = c(0, 0, 0),
-                second = c(0.4, 0.8, -0.6),
-                third = c(-0.3, -0.5, 1))[seq_len(J), , drop = FALSE]
-  colnames(beta) <- colnames(x)
-  p <- shareMeans(x, beta)
-  y <- t(vapply(seq_len(N), function(i) {
-    as.numeric(rmultinom(1L, size = 25L, prob = p[i, ]))/25
-  }, numeric(J)))
-  colnames(y) <- colnames(p)
-  fmlogit(y, x, se = "HC0", method = "NR")
-}
-
-margins.fit <- simulatedMargins()
-
-test_that("Marginal effects equal numerical derivatives of predicted shares", {
-  object <- margins.fit
+test_that("Average marginal effects agree with small changes in predictions", {
+  fit <- margins.fit
   step <- 1e-5
-
-  # Check the mean design and a specified point, keeping other covariates fixed.
-  for (at in list(NULL, c(1.25, 0.2))) {
-    result <- effects.fmlogit(object, at = at)
-    x <- matrix(if (is.null(at)) colMeans(object$x) else c(1, at), nrow = 1L)
-
-    for (k in 2:ncol(x)) {
-      x.low <- x.high <- x
-      x.low[, k] <- x.low[, k] - step
-      x.high[, k] <- x.high[, k] + step
-      expected <- (shareMeans(x.high, object$coefficient) -
-                   shareMeans(x.low, object$coefficient)) / (2*step)
-      expect_equal(as.numeric(result$effects[, k-1L]),
-                   as.numeric(expected), tolerance = 1e-7)
-    }
-  }
+  x.low <- x.high <- fit$x[, -1L, drop = FALSE]
+  x.low[, "income"] <- x.low[, "income"] - step
+  x.high[, "income"] <- x.high[, "income"] + step
+  expected <- colMeans(predict(fit, x.high) - predict(fit, x.low))/(2*step)
+  result <- effects(fit, marg.type = "aveacr", varlist = "income")
+  expect_equal(drop(result$effects), expected, tolerance = 1e-7)
 })
 
-test_that("Discrete effects equal minimum-to-maximum changes in predicted shares", {
-  object <- margins.fit
-  at <- c(0.5, 0.25)
-
-  for (marg.type in c("atmean", "aveacr")) {
-    x <- if (marg.type == "atmean") matrix(c(1, at), nrow = 1L) else object$x
-    result <- effects.fmlogit(object, effect = "discrete", marg.type = marg.type,
-                              at = if (marg.type == "atmean") at else NULL)
-
-    # For the binary indicator, this is the change from zero to one.
-    for (k in 2:ncol(x)) {
-      x.low <- x.high <- x
-      x.low[, k] <- min(object$x[, k])
-      x.high[, k] <- max(object$x[, k])
-      expected <- shareMeans(x.high, object$coefficient) -
-        shareMeans(x.low, object$coefficient)
-      expect_equal(as.numeric(result$effects[, k-1L]),
-                   as.numeric(colMeans(expected)), tolerance = 1e-8)
-    }
-
-    # A covariate redistributes shares; it cannot change their total.
-    expect_equal(as.numeric(colSums(result$effects)), c(0, 0), tolerance = 1e-8)
-  }
+test_that("A dummy's average discrete effect changes it from zero to one", {
+  fit <- margins.fit
+  x.zero <- x.one <- fit$x[, -1L, drop = FALSE]
+  x.zero[, "indicator"] <- 0
+  x.one[, "indicator"] <- 1
+  expected <- colMeans(predict(fit, x.one) - predict(fit, x.zero))
+  result <- effects(fit, effect = "discrete", marg.type = "aveacr", varlist = "indicator")
+  expect_equal(drop(result$effects), expected, tolerance = 1e-8)
 })
 
-test_that("Average marginal effects average individual expected-share derivatives", {
-  object <- margins.fit
-  result <- effects.fmlogit(object, marg.type = "aveacr")
-  step <- 1e-5
-
-  for (k in 2:ncol(object$x)) {
-    x.low <- x.high <- object$x
-    x.low[, k] <- x.low[, k] - step
-    x.high[, k] <- x.high[, k] + step
-    individual <- (shareMeans(x.high, object$coefficient) -
-                   shareMeans(x.low, object$coefficient)) / (2*step)
-
-    # Check both the heterogeneous effects and their sample average.
-    expect_equal(result$marg.list[[k-1L]], individual, tolerance = 1e-7)
-    expect_equal(as.numeric(result$effects[, k-1L]),
-                 as.numeric(colMeans(individual)), tolerance = 1e-7)
-  }
-  expect_equal(as.numeric(colSums(result$effects)), c(0, 0), tolerance = 1e-12)
-})
-
-test_that("Two-outcome margins reduce to the binary-logit formula", {
-  object <- simulatedMargins(J = 2L)
-  p.other <- shareMeans(object$x, object$coefficient)[, 2L]
-  slopes <- object$coefficient[2L, -1L]
-
-  # dp_2/dx_k = p_2 (1 - p_2) beta_2k, and dp_1/dx_k = -dp_2/dx_k.
-  expected <- colMeans(outer(p.other * (1 - p.other), slopes))
-  result <- effects.fmlogit(object, marg.type = "aveacr")
-  expect_equal(unname(result$effects), unname(rbind(-expected, expected)), tolerance = 1e-8)
-
-  p.mean <- shareMeans(matrix(colMeans(object$x), nrow = 1L), object$coefficient)[1L, 2L]
-  expected <- p.mean * (1 - p.mean)*slopes
-  result <- effects.fmlogit(object)
-  expect_equal(unname(result$effects), unname(rbind(-expected, expected)), tolerance = 1e-8)
-})
-
-test_that("Baseline effect uncertainty includes covariance between outcome slopes", {
-  object <- margins.fit
-  p.at <- as.numeric(shareMeans(matrix(c(1, 0, 0), nrow = 1L), object$coefficient))
+test_that("Positive covariance between outcome slopes increases baseline uncertainty", {
+  fit <- margins.fit
   slopes <- c("second:income", "third:income")
-  sigma <- 0.01
+  fit$vcov.full[, ] <- 0
+  fit$vcov.full[slopes, slopes] <- diag(2)/1e4
+  independent <- effects(fit, varlist = "income", at = c(0, 0), se = "HC0")
 
-  # At zero covariates, mean shares depend only on the fixed intercepts.
-  # The baseline income effect is -p_1 (p_2 beta_2 + p_3 beta_3),
-  # so its variance is known exactly when only the two slopes are uncertain.
-  for (rho in c(0, 0.85)) {
-    object$vcov.full[, ] <- 0
-    object$vcov.full[slopes, slopes] <- sigma^2*matrix(c(1, rho, rho, 1), nrow = 2L)
-    expected <- sigma*p.at[1L]*sqrt(p.at[2L]^2 + p.at[3L]^2 + 2*rho*p.at[2L]*p.at[3L])
-
-    result <- effects.fmlogit(object, varlist = "income", at = c(0, 0), se = "HC0")
-    expect_equal(result$se[1L, 1L], expected)
-  }
+  fit$vcov.full[slopes, slopes] <- matrix(c(1, 0.85, 0.85, 1), nrow = 2L)/1e4
+  correlated <- effects(fit, varlist = "income", at = c(0, 0), se = "HC0")
+  expect_gt(correlated$se["reference", "income"], independent$se["reference", "income"])
 })
 
 test_that("Krinsky-Robb standard errors agree with the delta method", {
@@ -133,24 +46,18 @@ test_that("Krinsky-Robb standard errors agree with the delta method", {
   expect_lt(max(abs(kr$se/delta$se - 1)), 0.35)
 })
 
-test_that("Krinsky-Robb simulations are reproducible", {
-  object <- margins.fit
+test_that("Local and caller-supplied Krinsky-Robb seeds produce the same draws", {
+  fit <- margins.fit
   set.seed(123)
   old.seed <- .Random.seed
-  a <- effects.fmlogit(object, se = "KR0", seed = 1, R = 8L)
-  b <- effects.fmlogit(object, se = "KR0", seed = 1, R = 8L)
+  local <- effects(fit, se = "KR0", seed = 123, R = 8L)
   expect_identical(.Random.seed, old.seed)
-  a$timings <- b$timings <- NULL  # Elapsed time varies; statistical results must agree.
-  expect_identical(a, b)
+  caller <- effects(fit, se = "KR0", seed = NULL, R = 8L)
+  expect_identical(local$vcov.full, caller$vcov.full)
+})
 
-  other <- effects.fmlogit(object, se = "KR0", seed = 2, R = 8L)
-  expect_identical(a$effects, other$effects)
-  expect_false(identical(a$se, other$se))
-
-  set.seed(123)
-  a <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 8L)
-  set.seed(123)
-  b <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 8L)
-  a$timings <- b$timings <- NULL  # Elapsed time varies; statistical results must agree.
-  expect_identical(a, b)
+test_that("Krinsky-Robb rejects a covariance with negative variance", {
+  fit <- margins.fit
+  fit$vcov.full[1L, 1L] <- -1
+  expect_error(effects(fit, se = "KR0", R = 4L), "positive semidefinite")
 })

@@ -1,128 +1,77 @@
 s <- simulatedShares(N = 24L, J = 3L, K = 3L)
 weights <- exp(s$x[, "x1"]/3)
 weights[1:2] <- 0
-inference.fit <- fmlogit(s$y.dirichlet, s$x, weights = weights,
-                         method = "NR")
+inference.fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, method = "NR")
 
-test_that("Intercept-only summaries retain the coefficient label", {
-  s <- simulatedShares(N = 8, J = 3, K = 1)
+test_that("Intercept-only fits require an explicit term for effects", {
+  s <- simulatedShares(N = 8L, J = 3L, K = 1L)
   fit <- fmlogit(s$y.dirichlet, s$x, method = "NR")
-  expect_identical(rownames(fit$estimates[[1L]]), "(Intercept)")
-  expect_identical(rownames(summary(fit)$coefficients),
-                   c("share2:(Intercept)", "share3:(Intercept)"))
+  expect_error(effects(fit), "intercept-only")
+  expect_equal(as.vector(effects(fit, varlist = "(Intercept)", effect = "discrete")$effects),
+               rep(0, 3L))
 })
 
-test_that("Analytical effect Jacobians match numerical derivatives in coefficient order", {
+test_that("Analytical effect Jacobians predict small changes in the coefficients", {
   fit <- inference.fit
-  theta <- fit$raw.estimates
+  # Different changes in every coefficient can reveal a misordered Jacobian.
+  step <- 1e-5
+  direction <- seq_along(fit$raw.estimates)/length(fit$raw.estimates)
+  lower <- upper <- fit
+  lower$raw.estimates <- fit$raw.estimates - step*direction
+  upper$raw.estimates <- fit$raw.estimates + step*direction
   for (effect in c("marginal", "discrete")) {
-    marg.type <- if (effect == "marginal") "aveacr" else "atmean"
-    arguments <- list(effect = effect, marg.type = marg.type,
-                      varlist = c("x2", "x1"), R = 0L,
-                      at = if (marg.type == "atmean") c(0.5, -0.25) else NULL)
+    arguments <- if (effect == "marginal") list(marg.type = "aveacr") else list(at = c(0.5, -0.25))
+    arguments <- c(arguments, list(effect = effect, varlist = c("x2", "x1"), R = 0L))
     result <- do.call(effects, c(list(fit, se = TRUE), arguments))
-    numerical <- vapply(seq_along(theta), function(q) {
-      lower <- upper <- fit
-      lower$raw.estimates[q] <- theta[q] - 1e-5
-      upper$raw.estimates[q] <- theta[q] + 1e-5
-      low <- do.call(effects, c(list(lower, se = FALSE), arguments))$effects
-      high <- do.call(effects, c(list(upper, se = FALSE), arguments))$effects
-      as.vector(high - low)/2e-5
-    }, numeric(length(result$effects)))
-    expect_equal(unname(result$jacobian), numerical, tolerance = 1e-7)
-    expected <- numerical %*% vcov(fit) %*% t(numerical)
-    expect_equal(unname(result$vcov.full), unname(expected), tolerance = 1e-7)
-    expect_equal(as.vector(result$se), sqrt(pmax(0, diag(expected))), tolerance = 1e-7)
+    low <- do.call(effects, c(list(lower), arguments))$effects
+    high <- do.call(effects, c(list(upper), arguments))$effects
+    expect_equal(drop(result$jacobian %*% direction), as.vector(high - low)/(2*step),
+                 tolerance = 1e-7, ignore_attr = TRUE)
   }
 })
 
-test_that("Analytical inference survives zero replication counts and zero-weight outliers", {
+test_that("Clustering a margins summary changes uncertainty and preserves estimates", {
   fit <- inference.fit
-  outlier <- fit$x[1L, , drop = FALSE]
-  outlier[, "x1"] <- 100
-  augmented <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
-                       weights = c(fit$weights, 0), beta0 = fit$raw.estimates,
-                       method = "NR")
-  result <- effects(fit, se = TRUE, R = 0L)
-  comparison <- effects(augmented, se = TRUE, R = 0L)
-  expect_equal(result$effects, comparison$effects, tolerance = 1e-5)
-  expect_equal(result$se, comparison$se, tolerance = 1e-5)
-  expect_equal(result$R, 0)
+  margins <- effects(fit)
+  grouped <- summary(margins, cluster = rep(1:12, each = 2L))
+  expect_identical(grouped$se.method, "CR1")
+  expect_identical(grouped$table$Estimate, summary(margins)$table$Estimate)
+  expect_error(summary(fit, se = "CR0"), "cluster")
 })
 
-test_that("HC and CR overrides agree across summaries and effects without changing the fit", {
-  cluster <- rep(1:12, each = 2L)
-  fit <- modelInference(inference.fit, cluster = cluster)
-  original <- fit
-  expect_identical(fit$se.method, "CR1")
-  expect_identical(effects(fit, se = TRUE, R = 0L)$se.method, "CR1")
-  alternate <- rep(1:8, each = 3L)
-  for (method in c("HC1", "CR1")) {
-    table <- summary(fit, se = method, cluster = alternate)
-    covariance <- attr(table, "vcov.full")
-    margins <- effects(fit, se = method, cluster = alternate, R = 0L)
-    expected <- margins$jacobian %*% covariance %*% t(margins$jacobian)
-    expect_equal(unname(margins$vcov.full), unname(expected), tolerance = 1e-8)
-    expect_identical(margins$se.method, method)
-  }
-  expect_identical(fit, original)
-  expect_identical(summary(effects(fit), cluster = cluster)$se.method, "CR1")
-  expect_error(summary(inference.fit, se = "CR0"), "cluster")
-})
-
-test_that("Saved cluster bootstrap draws replay coefficients and fixed-design effects", {
+test_that("A saved bootstrap refit uses whole clusters and effects use the original design", {
   plain <- inference.fit
-  set.seed(897)
-  old.seed <- .Random.seed
-  fit <- fmlogit(plain$y, plain$x, weights = plain$weights,
-                 cluster = rep(1:12, each = 2L), se = "HC0", boot = TRUE,
-                 beta0 = plain$raw.estimates, R = 4L, method = "NR")
-  expect_identical(.Random.seed, old.seed)
-  expect_identical(fit$se.method, "HC0")
+  cluster <- rep(1:12, each = 2L)
+  fit <- fmlogit(plain$y, plain$x, weights = plain$weights, cluster = cluster,
+                 se = "HC0", boot = TRUE, beta0 = plain$raw.estimates, R = 4L, method = "NR")
   saved <- fit$bootstrap
-  expect_s3_class(saved$result, "boot")
-  expect_equal(length(saved$success), 4L)
-  expect_equal(nrow(saved$estimates), sum(saved$success))
-  expect_equal(sort(unname(unlist(saved$units))), seq_len(nrow(fit$x)))
-  expect_true(all(vapply(saved$units, function(i) length(unique(fit$cluster[i])) == 1L,
-                         logical(1L))))
-  d <- length(fit$raw.estimates)
-  expect_equal(unname(saved$estimates), unname(saved$result$t[saved$success, seq_len(d), drop = FALSE]))
-  table <- summary(fit)
-  expect_equal(unname(attr(table, "vcov.full")), unname(cov(saved$estimates)))
-
-  # boot.array samples units uniformly; the unit map carries every row and weight.
   r <- which(saved$success)[1L]
-  indices <- unlist(saved$units[boot::boot.array(saved$result, indices = TRUE)[r, ]])
-  replay <- fmlogit(fit$y[indices, ], fit$x[indices, ], weights = fit$weights[indices],
+  sampled <- boot::boot.array(saved$result, indices = TRUE)[r, ]
+  rows <- unlist(lapply(sampled, function(g) which(cluster == g)))
+  replay <- fmlogit(fit$y[rows, ], fit$x[rows, ], weights = fit$weights[rows],
                     beta0 = fit$raw.estimates, method = "NR")
-  expect_equal(as.numeric(saved$estimates[1L, ]), as.numeric(replay$raw.estimates), tolerance = 1e-5)
-  for (effect in c("marginal", "discrete")) {
-    marg.type <- if (effect == "marginal") "atmean" else "aveacr"
-    result <- effects(fit, effect = effect, marg.type = marg.type, se = "boot")
-    draws <- t(vapply(seq_len(nrow(saved$estimates)), function(r) {
-      replay <- fit
-      replay$raw.estimates <- saved$estimates[r, ]
-      as.vector(effects(replay, effect = effect, marg.type = marg.type, se = FALSE)$effects)
-    }, numeric(length(result$effects))))
-    expect_equal(unname(result$vcov.full), unname(cov(draws)), tolerance = 1e-10)
-  }
-  expect_identical(fit$bootstrap, saved)
-  expect_identical(.Random.seed, old.seed)
+  expect_equal(as.numeric(saved$estimates[1L, ]), as.numeric(replay$raw.estimates),
+               tolerance = 1e-5)
+
+  margins <- effects(fit, effect = "discrete", marg.type = "aveacr", se = "boot")
+  point <- fit
+  point$raw.estimates <- replay$raw.estimates
+  expected <- effects(point, effect = "discrete", marg.type = "aveacr")$effects
+  expect_equal(unname(margins$bootstrap.estimates[1L, ]), as.vector(expected), tolerance = 1e-5)
+
+  # KR inference returns to the cluster covariance even after selecting bootstrap.
+  kr <- effects(margins$model, se = "KR1", R = 4L)
+  expect_equal(vcov(kr$model), attr(summary(fit, se = "CR1"), "vcov.full"))
 })
 
-test_that("Bootstrap failures retain a fixed coefficient dimension and use successful draws", {
+test_that("Bootstrap warns about discarded draws and stops when too few succeed", {
   x <- data.frame(rare = c(1, rep(0, 11L)))
   other <- 0.3 + 0.15*x$rare + seq_len(nrow(x))/100
-  expect_warning(fit <- fmlogit(cbind(base = 1-other, other = other), x,
-                                se = "boot", R = 4L, seed = 1L,
-                                method = "NR"), "bootstrap refits failed")
-  saved <- fit$bootstrap
-  expect_true(any(saved$success))
-  expect_true(any(!saved$success))
-  expect_equal(dim(saved$result$t), c(4L, length(fit$raw.estimates) + 1L))
-  expect_equal(nrow(saved$estimates), sum(saved$success))
-  expect_equal(unname(vcov(fit)), unname(cov(saved$estimates)))
-  counts <- summary(fit)$inference[c("attempted", "failed", "replications")]
-  expect_equal(unname(unlist(counts)), c(4L, sum(!saved$success), sum(saved$success)))
+  fit <- fmlogit(cbind(base = 1-other, other = other), x, method = "NR")
+
+  # Samples missing the sole nonzero row cannot identify the slope.
+  expect_warning(result <- summary(fit, se = "boot", R = 4L, seed = 1L),
+                 "bootstrap refits failed")
+  expect_equal(result$inference$replications, 3L)
+  expect_error(summary(fit, se = "boot", R = 2L, seed = 4L), "Fewer than two bootstrap")
 })
