@@ -215,11 +215,9 @@ simulatedShares <- function(N = 500L, J = 3L, K = 5L,
   rownames(beta) <- paste0("share", seq_len(J))
   colnames(beta) <- colnames(x)
 
-  eta <- tcrossprod(x, beta) # Multinomial-logit conditional means
-  eta <- sweep(eta, 1L, apply(eta, 1L, max), FUN = "-")  # Numerically stable softmax
-  numerator <- exp(eta)
-  p <- numerator / rowSums(numerator)
-
+  # Multinomial-logit conditional means
+  eta <- tcrossprod(x, beta)
+  p <- softmaxEta(eta)$p
   colnames(p) <- rownames(beta)
 
   # Dirichlet DGP

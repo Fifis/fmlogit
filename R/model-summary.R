@@ -11,20 +11,22 @@ modelFitStatistics <- function(object) {
   J <- ncol(y)
   K <- ncol(x)
   model <- softmax(object$raw.estimates, x, J)
-  observed <- weightedColMeans(y, weights)
+  averaging.weights <- weights/sum(weights)
+  observed <- colSums(y*averaging.weights)
   response <- cbind(
     Observed = observed,
-    Fitted = weightedColMeans(model$p, weights),
-    RMSE = sqrt(weightedColMeans((y - model$p)^2, weights)),
-    `Pr(y=0)` = weightedColMeans(y == 0, weights),
-    `Pr(y=1)` = weightedColMeans(y == 1, weights)
+    Fitted = colSums(model$p*averaging.weights),
+    RMSE = sqrt(colSums((y - model$p)^2*averaging.weights)),
+    `Pr(y=0)` = colSums((y == 0)*averaging.weights),
+    `Pr(y=1)` = colSums((y == 1)*averaging.weights)
   )
 
   positive.y <- y > 0
+  share <- y[positive.y]
+  log.share <- log(share)
   deviance <- function(log.p) {
     terms <- matrix(0, N, J)
-    terms[positive.y] <- y[positive.y]*
-      (log(y[positive.y]) - log.p[positive.y])
+    terms[positive.y] <- share*(log.share - log.p[positive.y])
     2*sum(weights*rowSums(terms))
   }
   null.log.p <- matrix(log(observed), N, J, byrow = TRUE)

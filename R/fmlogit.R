@@ -83,17 +83,21 @@ initEst <- function(y, x, weights = NULL) {
       any(!is.finite(weights)) || any(weights < 0) || !any(weights > 0)) {
     stop("'weights' must be non-negative, finite, aligned with 'y', and not all zero.")
   }
-  # Rescaling the weights improves numerical stability without changing the estimates.
-  weights <- weights / mean(weights)
-
   if (is.null(colnames(y))) colnames(y) <- paste0("y", seq_len(J))
   if (is.null(colnames(x))) colnames(x) <- paste0("x", seq_len(K))
-
   colnames(x)[1L] <- "(Intercept)"
+  pairwiseStart(y, x, weights/mean(weights))
+}
+
+# The fit already has a validated design, normalised shares and relative weights.
+pairwiseStart <- function(y, x, weights) {
+  J <- ncol(y)
+  K <- ncol(x)
   xnames <- colnames(x)
   ynames <- colnames(y)
   beta <- matrix(0, nrow = J, ncol = K, dimnames = list(ynames, xnames))
 
+  family <- stats::quasibinomial()
   for (j in seq.int(2L, J)) {
     pair.total <- y[, 1L] + y[, j]
     prior.weights <- pair.total*weights
@@ -108,7 +112,7 @@ initEst <- function(y, x, weights = NULL) {
     fit <- tryCatch(
       stats::glm.fit(
         x = x[keep, , drop = FALSE], y = response, weights = prior.weights[keep],
-        family = stats::quasibinomial(link = "logit"), intercept = TRUE
+        family = family, intercept = TRUE
       ),
       error = function(e) NULL
     )
@@ -510,7 +514,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 
   if (is.null(beta0)) {
     theta.init <- rep(0, d)
-    theta.pairwise <- initEst(y = y, x = x, weights = weights)
+    theta.pairwise <- pairwiseStart(y, x, optim.weights)
     if (sum(loglikObs(theta.pairwise)) > sum(loglikObs(theta.init))) theta.init <- theta.pairwise
   } else {
     if (!is.numeric(beta0) || length(beta0) != d || any(!is.finite(beta0))) {
@@ -536,7 +540,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     warning("The optimiser did not report ordinary convergence: ", opt$message)
   }
 
-  model <- softmax(theta.hat, x, J)
+  model <- functions$modelAt(theta.hat)
   beta <- model$beta
   dimnames(beta) <- list(ynames, xnames)
   p <- model$p

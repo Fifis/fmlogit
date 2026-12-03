@@ -2,8 +2,7 @@
 
 # Register the effects() method without importing its generic, also on R < 3.6.
 .onLoad <- function(libname, pkgname) {
-  registerS3method("effects", "fmlogit", effects.fmlogit,
-                   envir = asNamespace("stats"))
+  registerS3method("effects", "fmlogit", effects.fmlogit, envir = asNamespace("stats"))
 }
 
 asterisk <- function(p.value, sigcode = c(0.10, 0.05, 0.01, 0.001)) {
@@ -24,6 +23,30 @@ asterisk <- function(p.value, sigcode = c(0.10, 0.05, 0.01, 0.001)) {
   symbols[level + 1]
 }
 
+# Validate the draw settings shared by bootstrap and Krinsky-Robb inference.
+validateSimulation <- function(R, seed, method) {
+  if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
+      R < 2 || R != floor(R) || R > .Machine$integer.max) {
+    stop("'R' must be an integer of at least two for ", method, " inference.")
+  }
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+                       seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
+    stop("'seed' must be an integer or NULL.")
+  }
+}
+
+# Return a cleanup function for local seeding, including an initially absent seed.
+preserveSeed <- function() {
+  has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (has.seed) seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  function() {
+    if (has.seed) assign(".Random.seed", seed, envir = .GlobalEnv)
+    else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
+  }
+}
+
 # Shared notation: y is N x J, x is N x K with the intercept first, and beta
 # is J x K with beta_1 = 0. theta stacks K coefficients for each outcome 2, ..., J.
 # eta_ij = x_i' beta_j is the linear index; p_ij is the conditional mean share,
@@ -33,18 +56,18 @@ softmax <- function(theta, x, J) {
   K <- ncol(x)
   beta <- rbind(rep(0, K), matrix(theta, nrow = J-1L, ncol = K, byrow = TRUE))
 
-  eta <- tcrossprod(x, beta)       # N x J
-  shift <- apply(eta, 1L, max)     # N
-  shifted <- sweep(eta, 1L, shift, FUN = "-")
-  numerator <- exp(shifted)
-  denominator <- rowSums(numerator)
+  eta <- tcrossprod(x, beta)  # N x J
+  normalised <- softmaxEta(eta)
+  list(p = normalised$p, beta = beta, eta = eta, log.denom = normalised$log.denom)
+}
 
-  list(
-    p = numerator/denominator,
-    beta = beta,
-    eta = eta,
-    log.denom = shift + log(denominator)
-  )
+# Subtract each row maximum before exponentiating; both vectors recycle by column.
+softmaxEta <- function(eta) {
+  shift <- eta[, 1L]
+  for (j in seq_len(ncol(eta))[-1L]) shift <- pmax(shift, eta[, j])
+  numerator <- exp(eta - shift)
+  denominator <- rowSums(numerator)
+  list(p = numerator/denominator, log.denom = shift + log(denominator))
 }
 
 # The same two-sided normal approximation is used for coefficients and effects.

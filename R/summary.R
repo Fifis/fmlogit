@@ -232,11 +232,7 @@ summary.fmlogit <- function(object, varlist = NULL, digits = 3, print = FALSE,
   if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   ynames <- names(object$estimates)
   xnames <- rownames(object$estimates[[1L]])
-  if (length(varlist) == 0) varlist <- xnames
-  var.col.no <- match(varlist, xnames)
-  if (anyNA(var.col.no)) warning("Some requested covariates were not found and have been omitted.")
-  var.col.no <- var.col.no[!is.na(var.col.no)]
-  if (!length(var.col.no)) stop("No matching variables in 'varlist'.")
+  var.col.no <- summaryTerms(varlist, xnames)
   varlist <- xnames[var.col.no]
   tables <- lapply(object$estimates, function(tab) tab[var.col.no, , drop = FALSE])
   coefficients <- do.call(rbind, tables)
@@ -304,13 +300,9 @@ summary.fmlogit.margins <- function(object, varlist = NULL, digits = 3,
   if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   ynames <- rownames(object$effects)
   xnames <- colnames(object$effects)
-  if (length(varlist) == 0) varlist <- xnames
-  var.col.no <- match(varlist, xnames)
-  if (anyNA(var.col.no)) warning("Some requested covariates were not found and have been omitted.")
-  var.col.no <- var.col.no[!is.na(var.col.no)]
+  var.col.no <- summaryTerms(varlist, xnames)
   J <- length(ynames)
   n.vars <- length(var.col.no)
-  if (n.vars == 0L) stop("No matching variables in 'varlist'.")
   varlist <- xnames[var.col.no]
 
   tables <- summaryMarginTables(object, var.col.no)
@@ -343,11 +335,7 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, digits = 3,
   if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   has.se <- identical(colnames(object$wtp), c("Estimate", "Std. Error", "z value", "Pr(>|z|)"))
   xnames <- if (has.se) rownames(object$wtp) else colnames(object$wtp)
-  if (length(varlist) == 0) varlist <- xnames
-  var.col.no <- match(varlist, xnames)
-  if (anyNA(var.col.no)) warning("Some requested covariates were not found and have been omitted.")
-  var.col.no <- var.col.no[!is.na(var.col.no)]
-  if (!length(var.col.no)) stop("No matching variables in 'varlist'.")
+  var.col.no <- summaryTerms(varlist, xnames)
   varlist <- xnames[var.col.no]
   if (has.se) {
     tables <- object$wtp[var.col.no, , drop = FALSE]
@@ -371,6 +359,15 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, digits = 3,
   class(out) <- "summary.fmlogit.wtp"
   if (print) print(out)
   out
+}
+
+# Keep the requested order and omit covariates absent from the model or effects.
+summaryTerms <- function(varlist, xnames) {
+  columns <- if (length(varlist)) match(varlist, xnames) else seq_along(xnames)
+  if (anyNA(columns)) warning("Some requested covariates were not found and have been omitted.")
+  columns <- columns[!is.na(columns)]
+  if (!length(columns)) stop("No matching variables in 'varlist'.")
+  columns
 }
 
 # Keep inference details compact while making numeric results available for reuse.

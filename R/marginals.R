@@ -256,12 +256,20 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     }
     x.eval <- matrix(c(1, at), nrow = 1L, dimnames = list(NULL, xnames))
   }
-  eval.weights <- if (marg.type == "aveacr") weights else 1
-  eval.weights <- eval.weights/max(eval.weights)
-  eval.weights <- eval.weights/sum(eval.weights)
+  eval.weights <- 1
+  if (marg.type == "aveacr") {
+    eval.weights <- weights/max(weights)
+    eval.weights <- eval.weights/sum(eval.weights)
+  }
   endpoints <- if (effect == "discrete") {
     lapply(var.col.no, function(k) range(x[positive, k]))
   } else NULL
+  atEndpoint <- function(v, end) {
+    design <- x.eval
+    design[, var.col.no[v]] <- endpoints[[v]][end]
+    design
+  }
+  coef.blocks <- lapply(seq_len(J-1L), function(j) seq_len(K) + (j-1L)*K)
 
   # All methods evaluate the same statistic at the original design and weights.
   evaluate <- function(theta, keep = FALSE, derivatives = FALSE) {
@@ -291,14 +299,13 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
             b[, l] <- b[, l] + p[, l]
             jac.block <- t(crossprod(x.eval, a*eval.weights))
             jac.block[, k] <- jac.block[, k] + colSums(b*eval.weights)
-            columns <- seq_len(K) + (l-2L)*K
+            columns <- coef.blocks[[l-1L]]
             jacobian[block, columns] <- jac.block
           }
         }
       } else {
-        x.min <- x.max <- x.eval
-        x.min[, k] <- endpoints[[v]][1L]
-        x.max[, k] <- endpoints[[v]][2L]
+        x.min <- atEndpoint(v, 1L)
+        x.max <- atEndpoint(v, 2L)
         p.min <- softmax(theta, x.min, J)$p
         p.max <- softmax(theta, x.max, J)$p
         marg.mat <- p.max - p.min
@@ -309,17 +316,38 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
             a.max <- -p.max*p.max[, l]
             a.min[, l] <- a.min[, l] + p.min[, l]
             a.max[, l] <- a.max[, l] + p.max[, l]
-            columns <- seq_len(K) + (l-2L)*K
+            columns <- coef.blocks[[l-1L]]
             jacobian[block, columns] <- t(crossprod(x.max, a.max*eval.weights) -
                                          crossprod(x.min, a.min*eval.weights))
           }
         }
       }
-      dimnames(marg.mat) <- list(rownames(x.eval), ynames)
-      effects.mat[, v] <- colSums(marg.mat*eval.weights)
-      if (keep) marg.list[[v]] <- marg.mat
+      effects.mat[, v] <- crossprod(eval.weights, marg.mat)
+      if (keep) {
+        dimnames(marg.mat) <- list(rownames(x.eval), ynames)
+        marg.list[[v]] <- marg.mat
+      }
     }
     list(effects = effects.mat, marg.list = marg.list, jacobian = jacobian)
+  }
+
+  # At one profile, evaluate all coefficient draws together instead of
+  # running a full effect evaluation separately for each draw.
+  evaluateProfileDraws <- function(theta) {
+    sharesAt <- function(design) {
+      eta <- vapply(coef.blocks, function(columns) {
+        drop(theta[, columns, drop = FALSE] %*% drop(design))
+      }, numeric(nrow(theta)))
+      softmaxEta(cbind(0, eta))$p
+    }
+    if (effect == "marginal") p <- sharesAt(x.eval)
+    by.variable <- lapply(seq_len(n.vars), function(v) {
+      if (effect == "discrete") return(sharesAt(atEndpoint(v, 2L)) - sharesAt(atEndpoint(v, 1L)))
+      columns <- var.col.no[v] + seq.int(0L, J-2L)*K
+      beta.k <- cbind(0, unname(theta[, columns, drop = FALSE]))
+      p * (beta.k - rowSums(p*beta.k))
+    })
+    do.call(cbind, by.variable)
   }
 
   se.method <- "none"
@@ -356,14 +384,7 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     } else {
       tic0 <- Sys.time()
       if (se.method %in% c("KR0", "KR1")) {
-        if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
-            R < 2 || R != floor(R) || R > .Machine$integer.max) {
-          stop("'R' must be an integer of at least two for Krinsky-Robb inference.")
-        }
-        if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
-            seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
-          stop("'seed' must be an integer or NULL.")
-        }
+        validateSimulation(R, seed, "Krinsky-Robb")
         eigen.vcov <- eigen(coefficient.vcov, symmetric = TRUE)
         tol <- 1e-8*max(abs(eigen.vcov$values))
         if (any(eigen.vcov$values < -tol)) {
@@ -373,15 +394,8 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
         root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
         root <- tcrossprod(root, eigen.vcov$vectors)
         if (!is.null(seed)) {
-          has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-          if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-          on.exit({
-            if (has.seed) {
-              assign(".Random.seed", old.seed, envir = .GlobalEnv)
-            } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-              rm(".Random.seed", envir = .GlobalEnv)
-            }
-          }, add = TRUE)
+          restore.seed <- preserveSeed()
+          on.exit(restore.seed(), add = TRUE)
           set.seed(seed)
         }
         theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root),
@@ -396,12 +410,16 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
         stop("Unrecognised coefficient inference method in 'object'.")
       }
       draws <- nrow(theta.draws)
-      marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
       bar <- if (se.method == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
       on.exit(if (!is.null(bar)) close(bar), add = TRUE)
-      for (r in seq_len(draws)) {
-        marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
-        if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
+      if (marg.type == "atmean" && is.null(bar)) {
+        marg.draws <- evaluateProfileDraws(theta.draws)
+      } else {
+        marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
+        for (r in seq_len(draws)) {
+          marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+          if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
+        }
       }
       # Observation weights have already entered each effect. Draws use ordinary covariance.
       effect.vcov <- stats::cov(marg.draws)

@@ -8,49 +8,58 @@ modelFunctions <- function(y, x, weights) {
   nonbase <- seq.int(2L, J)
   blocks <- lapply(nonbase, function(j) seq_len(K) + (j-2L)*K)
 
+  # The optimiser often requests the objective and derivatives at the same theta.
+  last.theta <- last.model <- NULL
+  modelAt <- function(theta) {
+    if (!identical(theta, last.theta)) {
+      last.model <<- softmax(theta, x, J)
+      last.theta <<- theta
+    }
+    last.model
+  }
+
   loglikObs <- function(theta) {
-    model <- softmax(theta, x, J)
+    model <- modelAt(theta)
     weights * (rowSums(y*model$eta) - totals*model$log.denom)
   }
   scoreObs <- function(theta) {
-    p <- softmax(theta, x, J)$p
+    p <- modelAt(theta)$p
     residual <- y - p*totals
     do.call(cbind, lapply(nonbase, function(j) x * (weights*residual[, j])))
   }
   hessian <- function(theta) {
-    p <- softmax(theta, x, J)$p
+    p <- modelAt(theta)$p
     hess <- matrix(0, nrow = d, ncol = d)
     for (j in nonbase) {
-      for (h in nonbase) {
-        curvature <- weights*totals*p[, j] * (as.numeric(j == h) - p[, h])
-        hess[blocks[[j-1L]], blocks[[h-1L]]] <- crossprod(x, x*curvature)
+      rows <- blocks[[j-1L]]
+      weighted.p <- weights*totals*p[, j]
+      for (h in seq.int(j, J)) {
+        cols <- blocks[[h-1L]]
+        curvature <- weighted.p * (as.numeric(j == h) - p[, h])
+        block <- crossprod(x, x*curvature)
+        hess[rows, cols] <- block
+        if (h != j) hess[cols, rows] <- t(block)
       }
     }
     -hess
   }
-  list(loglikObs = loglikObs, scoreObs = scoreObs, hessian = hessian)
+  list(loglikObs = loglikObs, scoreObs = scoreObs, hessian = hessian, modelAt = modelAt)
 }
 
 # HC0 = H^{-1} sum_i psi_i psi_i' H^{-1}, psi_i = w_i s_i.
 # CR0 replaces observation scores by their sums within independent clusters.
 # HC1 multiplies HC0 by N/(N-d); CR1 multiplies CR0 by G/(G-1)*(N-1)/(N-d).
 # d counts all free coefficients: it is K in Cameron and Miller (2015), eq. (12).
-modelCovariance <- function(object, se) {
-  weights <- fitWeights(object)
-  N <- sum(weights > 0)
-  d <- length(object$raw.estimates)
-  correction <- 1
-  if (se %in% c("HC1", "CR1")) {
-    if (N <= d) {
-      stop("HC1 and CR1 require more positive-weight observations than free coefficients; ",
-           "use HC0, CR0 or boot instead.")
-    }
-    correction <- N/(N-d)
-    if (se == "CR1") {
-      G <- length(unique(object$cluster[weights > 0]))
-      correction <- G/(G-1)*(N-1)/(N-d)
-    }
+covarianceCorrection <- function(se, N, d, G) {
+  if (se %in% c("HC0", "CR0")) return(1)
+  if (N <= d) {
+    stop("HC1 and CR1 require more positive-weight observations than free coefficients; ",
+         "use HC0, CR0 or boot instead.")
   }
+  if (se == "HC1") N/(N-d) else G/(G-1)*(N-1)/(N-d)
+}
+
+modelCovariance <- function(object, weights, cluster) {
   functions <- modelFunctions(object$y, object$x, weights/mean(weights))
   bread <- -functions$hessian(object$raw.estimates)
   if (any(!is.finite(bread))) {
@@ -63,8 +72,8 @@ modelCovariance <- function(object, se) {
   }
   bread.inv <- solve(bread)
   scores <- functions$scoreObs(object$raw.estimates)
-  if (se %in% c("CR0", "CR1")) scores <- rowsum(scores, object$cluster, reorder = FALSE)
-  correction*(bread.inv %*% crossprod(scores) %*% bread.inv)
+  if (!is.null(cluster)) scores <- rowsum(scores, cluster, reorder = FALSE)
+  bread.inv %*% crossprod(scores) %*% bread.inv
 }
 
 # Use the selected covariance throughout the coefficient tables and extractors.
@@ -93,6 +102,17 @@ setModelCovariance <- function(object, vcov.full, se) {
   object
 }
 
+# Prepare optimiser settings once for the resamples.
+bootstrapArguments <- function(control) {
+  settings <- list(iterlim = control$iterlim, reltol = control$reltol, printLevel = 0L)
+  if (tolower(control$method) %in% c("nr", "newton-raphson", "bhhh", "bfgs")) {
+    settings <- do.call(maxLik::maxControl, settings)
+  }
+  arguments <- c(list(method = control$method, control = settings), control$arguments)
+  if (!length(control$arguments)) arguments$finalHessian <- FALSE
+  arguments
+}
+
 # Each bootstrap statistic refits coefficients only. No nested covariance or
 # bootstrap calculation is needed, and repeated sampled clusters are separate copies.
 bootstrapStatistic <- function(data, indices, model, units) {
@@ -106,12 +126,12 @@ bootstrapStatistic <- function(data, indices, model, units) {
   failed <- c(rep(NA_real_, d), NA_real_)
   if (!any(weights > 0) || qr(x[weights > 0, , drop = FALSE])$rank != ncol(x)) return(failed)
   functions <- modelFunctions(y, x, weights/mean(weights))
-  control <- model$fit.control
+  arguments <- model$bootstrap.arguments
+  if (is.null(arguments)) arguments <- bootstrapArguments(model$fit.control)
   opt <- tryCatch(suppressWarnings(do.call(maxLik::maxLik, c(list(
     logLik = functions$loglikObs, grad = functions$scoreObs, hess = functions$hessian,
-    start = theta.hat, method = control$method,
-    control = list(iterlim = control$iterlim, reltol = control$reltol, printLevel = 0L)
-  ), control$arguments))), error = function(e) NULL)
+    start = theta.hat
+  ), arguments))), error = function(e) NULL)
   if (is.null(opt)) return(failed)
   c(as.numeric(opt$estimate), as.integer(opt$code))
 }
@@ -129,7 +149,7 @@ progressBar <- function(progress, R, label) {
 
 # Passing only one resample to each worker avoids copying the full sampling plan.
 bootstrapRefit <- function(indices, model, units) {
-  bootstrapStatistic(seq_along(units), indices, model, units)
+  bootstrapStatistic(NULL, indices, model, units)
 }
 
 # Ordinary pairs bootstrap: sample rows, or whole independent clusters, uniformly.
@@ -138,14 +158,7 @@ bootstrapModel <- function(object, R = 399, seed = 1,
                             parallel = c("no", "multicore", "snow"),
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
                             progress = interactive()) {
-  if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
-      R < 2 || R != floor(R) || R > .Machine$integer.max) {
-    stop("'R' must be an integer of at least two for bootstrap inference.")
-  }
-  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
-                       seed != trunc(seed) || abs(seed) > .Machine$integer.max)) {
-    stop("'seed' must be an integer or NULL.")
-  }
+  validateSimulation(R, seed, "bootstrap")
   parallel <- match.arg(parallel)
   if (!is.numeric(ncpus) || length(ncpus) != 1L || !is.finite(ncpus) ||
       ncpus < 1 || ncpus != floor(ncpus)) stop("'ncpus' must be a positive integer.")
@@ -153,14 +166,8 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   bar <- progressBar(progress, R, "Bootstrap refits")
   on.exit(if (!is.null(bar)) close(bar), add = TRUE)
   if (!is.null(seed)) {
-    has.seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    if (has.seed) old.seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    on.exit({
-      if (has.seed) assign(".Random.seed", old.seed, envir = .GlobalEnv)
-      else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-        rm(".Random.seed", envir = .GlobalEnv)
-      }
-    }, add = TRUE)
+    restore.seed <- preserveSeed()
+    on.exit(restore.seed(), add = TRUE)
   }
   multicore <- parallel == "multicore" && ncpus > 1L && .Platform$OS.type != "windows"
   snow <- parallel == "snow" && ncpus > 1L
@@ -176,10 +183,10 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   # Keep the worker's model small and free of any previous bootstrap result.
   model <- object[c("x", "y", "weights", "raw.estimates", "conv.code", "fit.control")]
   model$weights <- fitWeights(object)
+  model$bootstrap.arguments <- bootstrapArguments(model$fit.control)
 
   # Generate one ordinary bootstrap plan. Separate boot() batches would not
   # preserve the seed-to-resample mapping used later by boot.array().
-  # This is a dirty hack to enable progress bars that are not supported by the boot::boot()!
   result <- boot::boot(seq_along(units), function(data, indices) numeric(), R = R,
                        parallel = "no")
   indices <- boot::boot.array(result, indices = TRUE)
@@ -192,19 +199,20 @@ bootstrapModel <- function(object, R = 399, seed = 1,
     on.exit(parallel::stopCluster(cl), add = TRUE)
     if (RNGkind()[1L] == "L'Ecuyer-CMRG") parallel::clusterSetRNGStream(cl)
   }
-  # The same batches are used with or without a bar. Limit parallel updates
-  # to about 50 batches so that progress reporting does not dominate refitting.
   batch.size <- if (multicore || snow) max(ncpus, ceiling(R/50)) else 1L
+  # Forked workers are restarted for each batch, so use fewer batches when possible.
+  if (multicore && tolower(model$fit.control$method) != "sann") {
+    batch.size <- if (is.null(bar)) R else max(ncpus, ceiling(R/10))
+  }
+  refit <- function(r) bootstrapRefit(indices[r, ], model, units)
   for (first in seq.int(1L, R, by = batch.size)) {
     rows <- seq.int(first, min(R, first + batch.size - 1L))
-    samples <- lapply(rows, function(r) indices[r, ])
     values <- if (multicore) {
-      parallel::mclapply(samples, bootstrapRefit, model = model, units = units, mc.cores = ncpus)
+      parallel::mclapply(rows, refit, mc.cores = ncpus)
     } else if (snow) {
+      samples <- lapply(rows, function(r) indices[r, ])
       parallel::parLapply(cl, samples, bootstrapRefit, model = model, units = units)
-    } else {
-      lapply(samples, bootstrapRefit, model = model, units = units)
-    }
+    } else lapply(rows, refit)
     result$t[rows, ] <- do.call(rbind, values)
     if (!is.null(bar)) utils::setTxtProgressBar(bar, max(rows))
   }
@@ -256,8 +264,10 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
     if (is.null(se)) se <- if (is.null(object$cluster)) "HC1" else "CR1"
   }
   se <- match.arg(se, c("HC0", "HC1", "CR0", "CR1", "boot"))
+  weights <- NULL
   if (!is.null(object$cluster)) {
-    object$n.clusters <- length(unique(object$cluster[fitWeights(object) > 0]))
+    weights <- fitWeights(object)
+    object$n.clusters <- length(unique(object$cluster[weights > 0]))
     if (object$n.clusters < 2L) stop("'cluster' must identify at least two clusters with positive weights.")
   }
   if (se %in% c("CR0", "CR1") && is.null(object$cluster)) {
@@ -279,7 +289,20 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
     if (!is.null(object$bootstrap$elapsed)) object$timings["bootstrap"] <- object$bootstrap$elapsed
     vcov.full <- stats::cov(object$bootstrap$estimates)
   } else {
-    vcov.full <- modelCovariance(object, se)
+    if (is.null(weights)) weights <- fitWeights(object)
+    N <- sum(weights > 0)
+    d <- length(object$raw.estimates)
+    G <- object$n.clusters
+    correction <- covarianceCorrection(se, N, d, G)
+    # HC0 and HC1 (or CR0 and CR1) differ only in their scalar correction.
+    same.family <- identical(substr(se, 1L, 2L), substr(current.method, 1L, 2L))
+    if (same.family && !changed && !is.null(object$vcov.full)) {
+      previous <- covarianceCorrection(current.method, N, d, G)
+      vcov.full <- (correction/previous)*object$vcov.full
+    } else {
+      clustered <- if (se %in% c("CR0", "CR1")) object$cluster
+      vcov.full <- correction*modelCovariance(object, weights, clustered)
+    }
   }
   setModelCovariance(object, vcov.full, se)
 }
