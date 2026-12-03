@@ -174,7 +174,7 @@ pairwiseStart <- function(y, x, weights) {
 #'   if estimation is slow.
 #' @param iterlim Positive iteration limit passed to `maxLik()`.
 #' @param reltol Positive relative convergence tolerance passed to `maxLik()`.
-#' @param print.level Optimiser verbosity; default 1 (short output).
+#' @param print.level Optimiser verbosity. The default is 0 for silent operation.
 #' @param se Coefficient standard errors: `"HC1"` for observation-level sandwich
 #'   covariance, `"CR1"` for one-way cluster-robust covariance, or `"boot"` for
 #'   a pairs-bootstrap covariance. The default is `"CR1"` when `cluster` is
@@ -538,11 +538,13 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                         control = list(iterlim = iterlim, reltol = reltol,
                                        printLevel = print.level), ...)
   optimisation.time <- as.numeric(difftime(Sys.time(), tic0, units = "secs"))
-  theta.hat <- as.numeric(opt$estimate)
+  theta.hat <- as.numeric(stats::coef(opt))
   names(theta.hat) <- param.names
   if (any(!is.finite(theta.hat))) stop("The optimiser returned non-finite coefficients.")
-  if (!as.integer(opt$code) %in% c(0L, 1L, 2L, 8L)) {
-    warning("The optimiser did not report ordinary convergence: ", opt$message)
+  optimiser <- list(type = maxLik::maximType(opt), iterations = unname(maxLik::nIter(opt)),
+                     code = as.integer(maxLik::returnCode(opt)), message = maxLik::returnMessage(opt))
+  if (!optimiser$code %in% c(0L, 1L, 2L, 8L)) {
+    warning("The optimiser did not report ordinary convergence: ", optimiser$message)
   }
 
   model <- functions$modelAt(theta.hat)
@@ -556,14 +558,14 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     call = call,
     formula.text = formula.text,
     timings = c(optimisation = optimisation.time),
-    optimiser = list(type = opt$type, iterations = unname(opt$iterations),
-                      code = as.integer(opt$code), message = opt$message),
+    optimiser = optimiser,
     raw.estimates = theta.hat,
     init.val = theta.init,
     baseline = ynames[1L],
     likelihood = opt$maximum*weight.scale,
-    conv.code = as.integer(opt$code),
-    convergence = paste(opt$type, paste(opt$iterations, "iterations"), opt$message, sep = ", "),
+    conv.code = optimiser$code,
+    convergence = paste(optimiser$type, paste(optimiser$iterations, "iterations"),
+                        optimiser$message, sep = ", "),
     count = c(Obs = N, Explanatories = K-1L, Choices = J),
     y = y,
     x = x,

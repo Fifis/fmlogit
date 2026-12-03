@@ -59,18 +59,22 @@ covarianceCorrection <- function(se, N, d, G) {
   if (se == "HC1") N/(N-d) else G/(G-1)*(N-1)/(N-d)
 }
 
-modelCovariance <- function(object, weights, cluster) {
-  functions <- modelFunctions(object$y, object$x, weights/mean(weights))
-  bread <- -functions$hessian(object$raw.estimates)
-  if (any(!is.finite(bread))) {
+# Both the package covariance and sandwich bread use the analytical information.
+inverseInformation <- function(information) {
+  if (any(!is.finite(information))) {
     stop("The joint weighted Hessian is non-finite; robust covariance estimation is unavailable.")
   }
-  if (rcond(bread) < 1e-12) {
+  if (rcond(information) < 1e-12) {
     warning("The joint weighted Hessian is poorly conditioned; robust covariance ",
             "estimation is very unreliable. Try reducing the number of regressors, e.g., ",
             "through summation or category merging.")
   }
-  bread.inv <- solve(bread)
+  solve(information)
+}
+
+modelCovariance <- function(object, weights, cluster) {
+  functions <- modelFunctions(object$y, object$x, weights/mean(weights))
+  bread.inv <- inverseInformation(-functions$hessian(object$raw.estimates))
   scores <- functions$scoreObs(object$raw.estimates)
   if (!is.null(cluster)) scores <- rowsum(scores, cluster, reorder = FALSE)
   bread.inv %*% crossprod(scores) %*% bread.inv

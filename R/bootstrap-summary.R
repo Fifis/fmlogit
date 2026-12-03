@@ -1,9 +1,6 @@
 # Percentile intervals use the successful bootstrap estimates without resampling.
 bootstrapTable <- function(tab, draws, level) {
-  if (!is.numeric(level) || length(level) != 1L || !is.finite(level) ||
-      level <= 0 || level >= 1) {
-    stop("'level' must be a number strictly between zero and one.")
-  }
+  checkConfidenceLevel(level)
   if (!is.matrix(draws) || !is.numeric(draws) || nrow(draws) < 2L ||
       ncol(draws) != nrow(tab) || any(!is.finite(draws))) {
     stop("Saved bootstrap estimates are unavailable or invalid; recompute bootstrap inference.")

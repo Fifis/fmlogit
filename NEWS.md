@@ -12,6 +12,7 @@
 
 # fmlogit 4.0.0
 
+* Feature: added standard coefficient, sample, weight and confidence interval extractors, plus score and bread methods for sandwich inference.
 * Feature: added HC1 and CR1 finite-sample covariance corrections (now the defaults)
 * Feature: added KR1 for Krinsky--Robb inference using the selected HC1 or CR1 coefficient covariance
 * Feature: added optional percentage progress bars for bootstrap refits and effect evaluations

@@ -1,8 +1,15 @@
 #' @importFrom Rdpack reprompt
 
-# Register the effects() method without importing its generic, also on R < 3.6.
+# Register methods without importing their generics, also on R < 3.6.
 .onLoad <- function(libname, pkgname) {
-  registerS3method("effects", "fmlogit", effects.fmlogit, envir = asNamespace("stats"))
+  stats.methods <- list(effects = effects.fmlogit, coef = coef.fmlogit,
+                        nobs = nobs.fmlogit, weights = weights.fmlogit,
+                        logLik = logLik.fmlogit, confint = confint.fmlogit)
+  stats.ns <- asNamespace("stats")
+  for (generic in names(stats.methods)) {
+    registerS3method(generic, "fmlogit", stats.methods[[generic]], envir = stats.ns)
+  }
+  registerSandwichMethods()
 }
 
 asterisk <- function(p.value, sigcode = c(0.10, 0.05, 0.01, 0.001)) {

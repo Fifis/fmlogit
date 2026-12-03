@@ -223,6 +223,13 @@ not provide exact small-sample inference or remove every source of bias. The [sa
 describes the score-summing construction and distinguishes optional
 small-sample adjustments.
 
+For use with other R tools, `coef()` and `vcov()` return the named free
+coefficients and their joint covariance in the same order. `confint()`
+gives Wald intervals. `nobs()` counts all retained rows, including rows
+with zero weight, and `weights()` returns their weights on the supplied scale.
+The [worked examples in the README](https://github.com/Fifis/fmlogit#wald-tests-contrasts-and-tables-in-other-r-packages)
+show coefficient tests, a cross-outcome contrast and an external table.
+
 # Partial effects
 
 For a non-intercept covariate entering linearly, $\beta_{jk}$ gives the

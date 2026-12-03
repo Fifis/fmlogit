@@ -17,6 +17,9 @@ Depends:
 Imports: Rdpack, boot, graphics, maxLik, parallel, stats, utils
 RdMacros: Rdpack
 Suggests:
+    car,
+    lmtest,
+    sandwich,
     testthat (>= 3.0.0),
     knitr,
     rmarkdown

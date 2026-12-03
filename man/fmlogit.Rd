@@ -70,7 +70,7 @@ one of \code{x} and \code{X}; using \code{X} gives a warning.}
 
 \item{reltol}{Positive relative convergence tolerance passed to \code{maxLik()}.}
 
-\item{print.level}{Optimiser verbosity; default 1 (short output).}
+\item{print.level}{Optimiser verbosity. The default is 0 for silent operation.}
 
 \item{se}{Coefficient standard errors: \code{"HC1"} for observation-level sandwich
 covariance, \code{"CR1"} for one-way cluster-robust covariance, or \code{"boot"} for

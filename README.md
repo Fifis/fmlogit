@@ -317,13 +317,146 @@ not be larger for every coefficient. With only 20 clusters, asymptotic
 Wald inference should be interpreted with caution. The post-estimation
 examples below use the cluster-robust fit.
 
+### Wald tests, contrasts and tables with other R packages
+
+`coef()` returns the free coefficients in the order of `vcov()`.
+`nobs()` counts retained rows, including those with zero weight, and
+`weights()` returns their original weights. `confint()` uses the fit's
+stored covariance for normal Wald intervals.
+
+```r
+coef(fit)
+nobs(fit)
+confint(fit.cluster, parm = "travel:income")
+```
+
+```
+travel:(Intercept)      travel:income      travel:urban1      travel:urban2 
+         1.1823573         -0.5393268          0.8712279          0.5369097 
+ other:(Intercept)       other:income       other:urban1       other:urban2 
+        -1.0619124          0.4674053         -0.5964650         -1.1347800 
+
+[1] 100
+
+                   2.5 %     97.5 %
+travel:income -0.6317875 -0.4468661
+```
+
+With `lmtest` and `car` installed, use `df = Inf` for normal Wald tests
+and `test = "Chisq"` for asymptotic contrasts. The examples below compare
+the same weighted estimates under HC1 and CR1.
+[coeftest documentation](https://cran.r-project.org/web/packages/lmtest/refman/lmtest.html#coeftest) ·
+[linearHypothesis documentation](https://cran.r-project.org/web/packages/car/refman/car.html#linearHypothesis)
+
+```r
+models <- list(weighted = fit, clustered = fit.cluster)
+wald <- lapply(models, lmtest::coeftest, df = Inf)
+wald
+```
+
+```
+$weighted
+
+z test of coefficients:
+
+                    Estimate Std. Error  z value  Pr(>|z|)    
+travel:(Intercept)  1.182357   0.114860  10.2939 < 2.2e-16 ***
+travel:income      -0.539327   0.034626 -15.5758 < 2.2e-16 ***
+travel:urban1       0.871228   0.142408   6.1178 9.485e-10 ***
+travel:urban2       0.536910   0.111006   4.8368 1.320e-06 ***
+other:(Intercept)  -1.061912   0.184241  -5.7637 8.228e-09 ***
+other:income        0.467405   0.048679   9.6018 < 2.2e-16 ***
+other:urban1       -0.596465   0.130767  -4.5613 5.084e-06 ***
+other:urban2       -1.134780   0.195152  -5.8148 6.069e-09 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+
+$clustered
+
+z test of coefficients:
+
+                    Estimate Std. Error  z value  Pr(>|z|)    
+travel:(Intercept)  1.182357   0.181955   6.4981 8.136e-11 ***
+travel:income      -0.539327   0.047175 -11.4325 < 2.2e-16 ***
+travel:urban1       0.871228   0.256873   3.3917 0.0006947 ***
+travel:urban2       0.536910   0.178843   3.0021 0.0026811 ** 
+other:(Intercept)  -1.061912   0.385248  -2.7564 0.0058435 ** 
+other:income        0.467405   0.098638   4.7386 2.152e-06 ***
+other:urban1       -0.596465   0.260046  -2.2937 0.0218084 *  
+other:urban2       -1.134780   0.400111  -2.8362 0.0045660 ** 
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+```
+
+Test equality of the income coefficients in the two free equations.
+
+```r
+lapply(models, car::linearHypothesis, "travel:income = other:income", test = "Chisq")
+```
+
+```
+$weighted
+
+Linear hypothesis test:
+travel:income - other:income = 0
+
+Model 1: restricted model
+Model 2: "(home*, travel, other) ~ (Intercept) + income + urban1 + urban2"
+
+  Df  Chisq Pr(>Chisq)    
+1                         
+2  1 469.84  < 2.2e-16 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+$clustered
+
+Linear hypothesis test:
+travel:income - other:income = 0
+
+Model 1: restricted model
+Model 2: "(home*, travel, other) ~ (Intercept) + income + urban1 + urban2"
+
+  Df  Chisq Pr(>Chisq)    
+1                         
+2  1 155.47  < 2.2e-16 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+```
+
+Both tools accept a covariance supplied through `vcov.`. A singular
+coefficient covariance still permits a contrast whose own covariance is
+invertible, such as a single difference with positive variance.
+
+```r
+print(data.frame(
+  Estimate = wald$weighted[, "Estimate"],
+  `HC1 SE` = wald$weighted[, "Std. Error"],
+  `CR1 SE` = wald$clustered[, "Std. Error"],
+  check.names = FALSE
+), digits = 3)
+```
+
+```
+                   Estimate HC1 SE CR1 SE
+travel:(Intercept)    1.182 0.1149 0.1820
+travel:income        -0.539 0.0346 0.0472
+travel:urban1         0.871 0.1424 0.2569
+travel:urban2         0.537 0.1110 0.1788
+other:(Intercept)    -1.062 0.1842 0.3852
+other:income          0.467 0.0487 0.0986
+other:urban1         -0.596 0.1308 0.2600
+other:urban2         -1.135 0.1952 0.4001
+```
+
 ## Why use fmlogit in R?
 
 ### 1. Integration with the R workflow
 
 Estimation, prediction, summaries of effects, and plots can form part of the
-same R analysis. Standard methods such as `summary()`, `fitted()`,
-`residuals()`, `predict()`, and `vcov()` provide access to the results.
+same R analysis. Standard methods such as `coef()`, `vcov()`, `confint()`,
+`fitted()`, and `predict()` provide access to the results.
 Plots use base R graphics and can return their underlying data for further
 analysis.
 
