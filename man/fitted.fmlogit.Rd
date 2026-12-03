@@ -10,7 +10,14 @@
 
 \method{residuals}{fmlogit}(object, ...)
 
-\method{predict}{fmlogit}(object, newdata = NULL, newbeta = NULL, ...)
+\method{predict}{fmlogit}(
+  object,
+  newdata = NULL,
+  newbeta = NULL,
+  type = c("response", "link", "score"),
+  se.fit = FALSE,
+  ...
+)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}.}
@@ -28,11 +35,23 @@ Factor indicators and interactions must already be coded as in
 outcomes and design columns in the same order as \code{object$coefficient},
 including the intercept column and baseline row. This applies even when
 \code{newdata = NULL}.}
+
+\item{type}{Prediction scale. Use \code{"response"} for fitted shares
+(the default), \code{"link"} for linear indices, or \code{"score"} for
+observation-level scores on the retained estimation sample.}
+
+\item{se.fit}{Logical. If \code{TRUE}, return standard errors of the
+estimated indices or mean shares using \code{vcov(object)}.
+Supply neither \code{newbeta} nor \code{type = "score"} with this option.}
 }
 \value{
-A data frame with one column per outcome and one row per observation.
-\code{fitted()} returns the stored fitted shares, \code{residuals()} returns
-observed minus fitted shares, and \code{predict()} returns predicted shares.
+\code{fitted()}, \code{residuals()} and response and link
+predictions give data frames with one column per outcome.
+With \code{se.fit = TRUE}, \code{predict()} returns a list with
+\code{fit} and \code{se.fit} data frames and \code{residual.scale = NA_real_}
+because there is no separate dispersion estimate.
+Score predictions give a matrix with one column per free coefficient
+in the order of \code{coef(object)}.
 }
 \description{
 Extract fitted conditional shares, response residuals, or predictions from
@@ -45,31 +64,26 @@ The intercept is added as the first design column. Response residuals are
 \eqn{y_{ij} - p_{ij}}; their rows sum to zero.
 The first outcome is the baseline. Before prediction, its coefficients are
 subtracted from every row of \code{newbeta}, leaving the first row zero.
-Fitted values and residuals cover only the observations retained during
-estimation; \code{object$row.no} identifies their original row positions.
-Observation weights affect the fitted coefficients, but individual fitted
-shares, predictions and residuals are not multiplied by those weights.
-To obtain a population mean prediction, take a weighted average over the
-relevant covariate distribution.
+On the link scale, \eqn{\eta_{ij} = x_i'\beta_j = \log(p_{ij}/p_{i1})}
+is the log of the fitted share relative to the baseline share. The baseline
+index and its standard error are zero. Standard errors on the response
+scale use the delta method and the full covariance across outcomes.
+
+A score is the slope of one observation's contribution to the
+quasi-log-likelihood with respect to a coefficient. At the fitted
+coefficients, a positive score means that a small increase in that
+coefficient would improve that observation's contribution. Each score
+includes the observation weight. The intercept-score columns give
+the slopes with respect to the corresponding linear indices.
+Scores use observed shares and are available only at the fitted coefficients
+on the estimation sample. They are the same as \code{sandwich::estfun(object)}.
+
+In-sample results cover the retained estimation rows. Their original
+positions are in \code{object$row.no}. Observation weights affect fitted
+coefficients and their covariance. To obtain a mean prediction over
+a weighted population, take a weighted average of the predicted shares.
 }
 \examples{
-x <- data.frame(income = seq(-1, 1, length.out = 30))
-y <- cbind(base = 0.3 + 0.05*x$income,
-           other = 0.7 - 0.05*x$income)
-fit <- fmlogit(y, x, method = "NR")
-fitted(fit)
-residuals(fit)
-predict(fit)
-
-# Predict at two new income values, or at a single point.
-predict(fit, newdata = data.frame(income = c(-0.5, 0.5)))
-predict(fit, newdata = 0)
-
-# Remove the income effect while retaining the estimated intercepts.
-beta <- fit$coefficient
-beta[, "income"] <- 0
-predict(fit, newbeta = beta)
-
 sim <- simulatedShares(N = 40, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 
@@ -80,8 +94,11 @@ head(residuals(fit))
 # Predictions for two new observations
 predict(fit, newdata = data.frame(x1 = c(-1, 1), x2 = c(0, 0)))
 
-# Prediction at a single reference profile
-predict(fit, newdata = c(0, 0))
+# Linear indices and their standard errors at a reference profile
+predict(fit, newdata = c(0, 0), type = "link", se.fit = TRUE)
+
+# Each row shows how one observation contributes to the coefficient scores
+head(predict(fit, type = "score"))
 
 # Predictions using the true simulation coefficients
 head(predict(fit, newbeta = sim$beta))

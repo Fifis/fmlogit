@@ -17,6 +17,12 @@
 #'   outcomes and design columns in the same order as \code{object$coefficient},
 #'   including the intercept column and baseline row. This applies even when
 #'   \code{newdata = NULL}.
+#' @param type Prediction scale. Use \code{"response"} for fitted shares
+#'   (the default), \code{"link"} for linear indices, or \code{"score"} for
+#'   observation-level scores on the retained estimation sample.
+#' @param se.fit Logical. If \code{TRUE}, return standard errors of the
+#'   estimated indices or mean shares using \code{vcov(object)}.
+#'   Supply neither \code{newbeta} nor \code{type = "score"} with this option.
 #' @param ... Unused additional arguments.
 #'
 #' @details
@@ -26,34 +32,32 @@
 #' \eqn{y_{ij} - p_{ij}}; their rows sum to zero.
 #' The first outcome is the baseline. Before prediction, its coefficients are
 #' subtracted from every row of \code{newbeta}, leaving the first row zero.
-#' Fitted values and residuals cover only the observations retained during
-#' estimation; \code{object$row.no} identifies their original row positions.
-#' Observation weights affect the fitted coefficients, but individual fitted
-#' shares, predictions and residuals are not multiplied by those weights.
-#' To obtain a population mean prediction, take a weighted average over the
-#' relevant covariate distribution.
+#' On the link scale, \eqn{\eta_{ij} = x_i'\beta_j = \log(p_{ij}/p_{i1})}
+#' is the log of the fitted share relative to the baseline share. The baseline
+#' index and its standard error are zero. Standard errors on the response
+#' scale use the delta method and the full covariance across outcomes.
 #'
-#' @return A data frame with one column per outcome and one row per observation.
-#'   \code{fitted()} returns the stored fitted shares, \code{residuals()} returns
-#'   observed minus fitted shares, and \code{predict()} returns predicted shares.
+#' A score is the slope of one observation's contribution to the
+#' quasi-log-likelihood with respect to a coefficient. At the fitted
+#' coefficients, a positive score means that a small increase in that
+#' coefficient would improve that observation's contribution. Each score
+#' includes the observation weight. The intercept-score columns give
+#' the slopes with respect to the corresponding linear indices.
+#' Scores use observed shares and are available only at the fitted coefficients
+#' on the estimation sample. They are the same as \code{sandwich::estfun(object)}.
 #'
-#' @examples
-#' x <- data.frame(income = seq(-1, 1, length.out = 30))
-#' y <- cbind(base = 0.3 + 0.05*x$income,
-#'            other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x, method = "NR")
-#' fitted(fit)
-#' residuals(fit)
-#' predict(fit)
+#' In-sample results cover the retained estimation rows. Their original
+#' positions are in \code{object$row.no}. Observation weights affect fitted
+#' coefficients and their covariance. To obtain a mean prediction over
+#' a weighted population, take a weighted average of the predicted shares.
 #'
-#' # Predict at two new income values, or at a single point.
-#' predict(fit, newdata = data.frame(income = c(-0.5, 0.5)))
-#' predict(fit, newdata = 0)
-#'
-#' # Remove the income effect while retaining the estimated intercepts.
-#' beta <- fit$coefficient
-#' beta[, "income"] <- 0
-#' predict(fit, newbeta = beta)
+#' @return \code{fitted()}, \code{residuals()} and response and link
+#'   predictions give data frames with one column per outcome.
+#'   With \code{se.fit = TRUE}, \code{predict()} returns a list with
+#'   \code{fit} and \code{se.fit} data frames and \code{residual.scale = NA_real_}
+#'   because there is no separate dispersion estimate.
+#'   Score predictions give a matrix with one column per free coefficient
+#'   in the order of \code{coef(object)}.
 #'
 #' @rdname fitted.fmlogit
 #' @export fitted.fmlogit
@@ -69,8 +73,11 @@
 #' # Predictions for two new observations
 #' predict(fit, newdata = data.frame(x1 = c(-1, 1), x2 = c(0, 0)))
 #'
-#' # Prediction at a single reference profile
-#' predict(fit, newdata = c(0, 0))
+#' # Linear indices and their standard errors at a reference profile
+#' predict(fit, newdata = c(0, 0), type = "link", se.fit = TRUE)
+#'
+#' # Each row shows how one observation contributes to the coefficient scores
+#' head(predict(fit, type = "score"))
 #'
 #' # Predictions using the true simulation coefficients
 #' head(predict(fit, newbeta = sim$beta))
@@ -94,8 +101,22 @@ residuals.fmlogit <- function(object, ...) {
 #' @rdname fitted.fmlogit
 #' @export predict.fmlogit
 #' @exportS3Method
-predict.fmlogit <- function(object, newdata = NULL, newbeta = NULL, ...) {
+predict.fmlogit <- function(object, newdata = NULL, newbeta = NULL,
+                            type = c("response", "link", "score"), se.fit = FALSE, ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
+  type <- match.arg(type)
+  if (!is.logical(se.fit) || length(se.fit) != 1L || is.na(se.fit)) {
+    stop("'se.fit' must be TRUE or FALSE.")
+  }
+  if (type == "score") {
+    if (!is.null(newdata) || !is.null(newbeta) || se.fit) {
+      stop("Scores use the fitted coefficients and estimation data and have no standard errors.")
+    }
+    return(estfun.fmlogit(object))
+  }
+  if (se.fit && !is.null(newbeta)) {
+    stop("Standard errors are available only for the fitted coefficients.")
+  }
   J <- ncol(object$y)
   K <- ncol(object$x)
 
@@ -118,8 +139,33 @@ predict.fmlogit <- function(object, newdata = NULL, newbeta = NULL, ...) {
   }
   # Common coefficient shifts cancel in expected-share ratios; normalise beta_1.
   beta <- sweep(beta, 2L, beta[1L, ], FUN = "-")
-  theta <- as.vector(t(beta[-1L, , drop = FALSE]))
-  p <- softmax(theta, x, J)$p
-  dimnames(p) <- list(row.names, colnames(object$y))
-  as.data.frame(p)
+  eta <- tcrossprod(x, beta)
+  fit <- if (type == "link") eta else softmaxEta(eta)$p
+  dimnames(fit) <- list(row.names, colnames(object$y))
+  if (!se.fit) return(as.data.frame(fit))
+
+  vcov <- stats::vcov(object)
+  nonbase <- seq.int(2L, J)
+  se <- matrix(0, nrow(x), J, dimnames = dimnames(fit))
+  if (type == "link") {
+    # Var(eta_ij) = x_i' V_jj x_i. The baseline index is fixed at zero.
+    for (j in nonbase) {
+      block <- seq_len(K) + (j-2L)*K
+      se[, j] <- predictionSE(x, vcov[block, block, drop = FALSE])
+    }
+  } else {
+    # The derivative of p_ij with respect to beta_h is p_ij*(1{j=h} - p_ih)*x_i.
+    p <- fit
+    for (j in seq_len(J)) {
+      jacobian <- do.call(cbind, lapply(nonbase, function(h) {
+        x * (p[, j]*(as.numeric(j == h) - p[, h]))
+      }))
+      se[, j] <- predictionSE(jacobian, vcov)
+    }
+  }
+  list(fit = as.data.frame(fit), se.fit = as.data.frame(se), residual.scale = NA_real_)
+}
+
+predictionSE <- function(jacobian, vcov) {
+  sqrt(pmax(0, rowSums((jacobian %*% vcov)*jacobian)))
 }

@@ -13,11 +13,22 @@ test_that("Standard extractors use the retained rows and free coefficients", {
   expect_identical(weights(fit), w[-2L])
 })
 
+test_that("Links and scores respect the baseline and the estimation sample", {
+  link <- predict(grouped, c(0, 0), type = "link", se.fit = TRUE)
+  p <- predict(grouped, c(0, 0))
+  expect_equal(link$fit, log(p/p[[1L]]))
+  intercepts <- which(endsWith(names(coef(grouped)), ":(Intercept)"))
+  expect_equal(unlist(link$se.fit, use.names = FALSE),
+               c(0, sqrt(diag(vcov(grouped)))[intercepts]), ignore_attr = TRUE)
+
+  scores <- predict(fit, type = "score")
+  expect_equal(unname(scores[1L, ]), rep(0, ncol(scores)))
+  expect_equal(colSums(scores), rep(0, ncol(scores)), tolerance = 1e-4, ignore_attr = TRUE)
+})
+
 test_that("External sandwich methods reproduce unadjusted weighted covariances", {
   skip_if_not_installed("sandwich")
-  scores <- sandwich::estfun(fit)
-  expect_identical(dim(scores), c(nobs(fit), length(coef(fit))))
-  expect_equal(unname(scores[1L, ]), rep(0, ncol(scores)))
+  expect_equal(predict(fit, type = "score"), sandwich::estfun(fit))
   expect_equal(sandwich::sandwich(fit), attr(summary(fit, se = "HC0"), "vcov.full"))
   external <- sandwich::vcovCL(grouped, cluster = grouped$cluster, type = "HC0", cadjust = FALSE)
   expect_equal(external, attr(summary(grouped, se = "CR0"), "vcov.full"))
