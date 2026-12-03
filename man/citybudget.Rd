@@ -68,7 +68,7 @@ xnames <- c("minorityleft", "noleft", "houseval", "popdens")
 y <- as.matrix(citybudget[, ynames])
 x <- citybudget[, xnames]
 
-fit <- fmlogit(y, x, method = "BFGS", reltol = 1e-10, print.level = 0)
+fit <- fmlogit(y, x, method = "BFGS", reltol = 1e-10, se = "HC1", print.level = 0)
 fit$count["Obs"]  # Published Stata value: 392.
 fit$likelihood    # Published Stata value: -673.12025.
 
@@ -82,7 +82,7 @@ fit$likelihood    # Published Stata value: -673.12025.
 fit$estimates$safety[, "Estimate"]
 
 # Published Stata robust SE for minorityleft: 0.0596067.
-# R uses unadjusted HC0; exact agreement with that historical SE is not assumed.
+# The R standard error uses the default HC1 finite-sample adjustment.
 fit$estimates$safety["minorityleft", "Std. Error"]
 
 }

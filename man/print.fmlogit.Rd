@@ -36,7 +36,7 @@ of the SE method. Aggregate displays also show the supplied outcome values.
 sim <- simulatedShares(N = 100, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
 fit
-margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC")
+margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC1")
 margins
 values <- c(100, 200, 300)
 wtp(margins, wtp.vec = values)

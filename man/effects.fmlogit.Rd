@@ -32,9 +32,10 @@ the weighted mean of the design values, or \code{"aveacr"} for weighted
 average effects.}
 
 \item{se}{\code{FALSE} (the default) omits standard errors. \code{TRUE}
-inherits the fitted model's method. Select \code{"HC"} or \code{"CR"}
-for analytical delta-method standard errors, \code{"KR"} for
-Krinsky-Robb simulation, or \code{"boot"} for bootstrap standard errors.}
+inherits the fitted model's method. Select \code{"HC1"} or \code{"CR1"}
+for analytical delta-method standard errors, \code{"KR1"} for Krinsky-Robb
+simulation, or \code{"boot"} for bootstrap standard errors. The options
+\code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit finite-sample adjustments.}
 
 \item{varlist}{Character vector of column names in \code{object$x}, in the
 desired output order. By default, all columns except the first, intercept
@@ -44,17 +45,18 @@ column are selected. Use \code{"(Intercept)"} to select the intercept.}
 non-intercept design values in the order of \code{colnames(object$x)[-1]}.
 Available only with \code{marg.type = "atmean"}.}
 
-\item{R}{Number of joint coefficient draws for \code{se = "KR"}, or requested
-bootstrap replications when no saved bootstrap is available. Defaults to
-1000; must be an integer of at least two for simulation. A saved bootstrap
+\item{R}{Number of joint coefficient draws for Krinsky-Robb simulation,
+or the requested number of bootstrap replications when no
+saved bootstrap is available. Defaults to 1000; must be an integer of at
+least two for simulation. A saved bootstrap
 always uses all successful replications, regardless of \code{R}.}
 
 \item{seed}{Integer simulation seed, or \code{NULL} to use the current RNG
 state. Defaults to 1. A supplied seed preserves the caller's RNG state.}
 
-\item{cluster}{Optional cluster identifiers for \code{se = "CR"} or a
-cluster bootstrap, in original or retained row order. Defaults to the
-cluster identifiers saved in the fitted model.}
+\item{cluster}{Optional cluster identifiers for cluster-robust inference,
+clustered Krinsky-Robb inference, or a cluster bootstrap, in original or
+retained row order. Defaults to the cluster identifiers saved in the fit.}
 
 \item{parallel}{Bootstrap parallel mode: \code{"no"}, \code{"multicore"},
 or \code{"snow"}, as in \code{boot::boot()}.}
@@ -119,12 +121,18 @@ interactions, changing one column does not reconstruct the original data
 or update related design columns.
 
 Analytical standard errors use the exact Jacobian of the requested effects
-and the full joint HC0 or CR0 coefficient covariance. Krinsky-Robb draws the
-non-baseline coefficient vector jointly from its estimated normal
-distribution and uses the ordinary sample covariance of the resulting
-effects. It inherits the selected coefficient covariance, including a
-bootstrap covariance. Its symmetric covariance square root permits singular
-covariance matrices and avoids arbitrary eigenvector signs.
+and the selected full joint coefficient covariance.
+See \code{\link{fmlogit}} for the finite-sample multipliers and their
+parameter count. Krinsky-Robb draws the non-baseline coefficient vector
+jointly from its estimated normal distribution and uses the ordinary
+sample covariance of the resulting effects.
+\code{"KR1"} uses HC1 or CR1. The fitted
+model supplies the HC or CR family, unless explicit cluster identifiers
+request CR. For a fit using bootstrap inference, cluster identifiers select
+CR and their absence selects HC. These simulation methods therefore use
+an analytical sandwich covariance rather than the bootstrap covariance.
+The symmetric covariance square root permits singular covariance matrices
+and avoids arbitrary eigenvector signs.
 
 Bootstrap inference evaluates each successful saved coefficient refit, or
 first creates bootstrap refits when none are saved. Refitting resamples
@@ -186,7 +194,7 @@ summary(ame)
 
 # Discrete effect of changing x1 from its minimum to its maximum,
 # holding x2 fixed at zero
-de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR", R = 200)
+de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR1", R = 200)
 summary(de)
 
 # Marginal effects for individual observations

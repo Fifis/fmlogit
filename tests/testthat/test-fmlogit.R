@@ -38,8 +38,8 @@ test_that("Rescaling relative observation weights leaves HC0 inference unchanged
   s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
   set.seed(123)
   weights <- runif(nrow(s$y.dirichlet), 0.5, 2)  # Relative observation weights
-  fit1 <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0)
-  fit2 <- fmlogit(s$y.dirichlet, s$x, weights = 10*weights, beta0 = fit1$raw.estimates, print.level = 0)
+  fit1 <- fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0", print.level = 0)
+  fit2 <- fmlogit(s$y.dirichlet, s$x, weights = 10*weights, beta0 = fit1$raw.estimates, se = "HC0", print.level = 0)
   expect_equal(fit1$raw.estimates, fit2$raw.estimates, tolerance = 1e-3)
   expect_equal(fit1$vcov.full, fit2$vcov.full, tolerance = 1e-3)
 })
@@ -71,7 +71,7 @@ test_that("Rank-deficient designs and invalid shares are rejected", {
 test_that("Joint observation and cluster covariances match an independent Hessian", {
   s <- simulatedShares(N = 200L, J = 3, K = 5, seed = 1)
   weights <- ifelse(s$x[, "x1"] > 0, 3, 1)
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0)
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0", print.level = 0)
   x <- fit$x
   y <- fit$y
   weights <- fit$weights
@@ -98,14 +98,14 @@ test_that("Joint observation and cluster covariances match an independent Hessia
 
   # Cluster membership changes inference, but not the coefficient estimates.
   cluster <- rep(seq_len(20L), each = 10L)
-  grouped <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+  grouped <- fmlogit(y, x, weights = weights, cluster = cluster, se = "CR0", print.level = 0)
   expect_equal(grouped$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
   cluster.scores <- rowsum(scores, cluster)
   vcov.num <- bread.inv %*% crossprod(cluster.scores) %*% bread.inv
   expect_equal(unname(stats::vcov(grouped)), unname(vcov.num), tolerance = 1e-4)
 
   # A separate cluster for every observation recovers the uncorrected HC0 result.
-  singleton <- fmlogit(y, x, weights = weights, cluster = seq_len(nrow(y)), print.level = 0)
+  singleton <- fmlogit(y, x, weights = weights, cluster = seq_len(nrow(y)), se = "CR0", print.level = 0)
   expect_equal(stats::vcov(singleton), stats::vcov(fit), tolerance = 1e-8)
 })
 

@@ -85,10 +85,10 @@ test_that("Summaries and effects report only the bootstrap work they perform", {
 
 test_that("Progress is logical and analytical or KR inference stays quiet", {
   fit <- progressFit()
-  for (se in list(FALSE, TRUE, "HC", "CR", "KR")) {
+  for (se in list(FALSE, TRUE, "HC0", "HC1", "CR0", "CR1", "KR0", "KR1")) {
     expect_output(effects(fit, se = se, R = 8L, progress = TRUE), NA)
   }
-  expect_output(summary(fit, se = "HC", progress = TRUE), NA)
+  expect_output(summary(fit, se = "HC0", progress = TRUE), NA)
   margins <- effects(fit)
   for (call in list(function() progressFit(fit, progress = NA),
                    function() effects(fit, progress = NA),

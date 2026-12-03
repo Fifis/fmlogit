@@ -13,18 +13,20 @@
 #'   Defaults to all available covariates. Unrecognised names are omitted
 #'   with a warning.
 #' @param sepline Show estimates and their standard errors on separate rows
-#'   in the legacy formatted table?
+#'   in the formatted table?
 #' @param digits Number of significant digits for printing and formatted
 #'   tables; defaults to three. Unformatted numeric results retain their precision.
 #' @param add.info Include details of the sample, baseline, or reported effects?
-#' @param list Return a structured summary instead of the legacy formatted
+#' @param list Return a structured summary instead of the formatted
 #'   data frame? Used by fitted-model and margins summaries.
 #' @param sigcode Decreasing p-value thresholds for significance symbols in
-#'   legacy formatted tables. Printed model summaries use the usual R codes.
+#'   formatted tables. Printed model summaries use the usual R codes.
 #' @param print Also print the returned table?
 #' @param se Inference method to use instead of the stored method. Fitted-model
-#'   summaries accept \code{"HC"}, \code{"CR"}, or \code{"boot"}; margins
-#'   summaries also accept \code{"KR"}, \code{TRUE}, or \code{FALSE}.
+#'   summaries accept \code{"HC1"}, \code{"CR1"}, or \code{"boot"}; margins
+#'   summaries also accept \code{"KR1"}, \code{TRUE}, or \code{FALSE}.
+#'   The options \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit
+#'   finite-sample adjustments.
 #'   The default, \code{NULL}, retains the stored inference.
 #' @param cluster Optional cluster identifiers for replacement inference.
 #' @param R Number of bootstrap replications or Krinsky-Robb draws.
@@ -42,16 +44,16 @@
 #'   Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
 #'   a \code{response} diagnostics table, and optimisation and inference metadata.
 #'   It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
-#'   \code{df.null}, \code{aic}, and \code{nobs}. The formatted \code{estimates}
-#'   field is retained for compatibility, and
-#'   \code{list = FALSE} returns the legacy formatted data frame.
+#'   \code{df.null}, \code{aic}, and \code{nobs}. The \code{estimates}
+#'   field contains a formatted table, and
+#'   \code{list = FALSE} returns the formatted data frame.
 #'   For margins, an object of class \code{summary.fmlogit.margins} with a
 #'   long data frame in \code{table},
 #'   retaining numeric estimates and, when computed, SEs, z statistics and
 #'   p-values. It also contains \code{description}, \code{nobs}, the evaluation
 #'   profile in \code{at}, discrete-change endpoints in \code{contrasts},
-#'   and unformatted numeric \code{tables}. The formatted \code{estimates}
-#'   field and \code{list = FALSE} output are retained for compatibility.
+#'   and unformatted numeric \code{tables}. The \code{estimates}
+#'   field and \code{list = FALSE} provide formatted tables.
 #'   For aggregates without SEs, a matrix of point estimates; with SEs, a
 #'   data frame or, when \code{sepline = TRUE}, a character vector. These
 #'   formats are retained, with class \code{summary.fmlogit.wtp} and compact
@@ -81,7 +83,7 @@
 #' contains one row per covariate and outcome, with separate columns for the
 #' term, outcome and estimate, followed by SE, z statistic and p-value when
 #' available. Numeric fields retain their precision; rounding affects only
-#' the display and the legacy formatted tables.
+#' the display and the formatted tables.
 #' The SE method is stated separately: analytical delta-method inference
 #' identifies the coefficient covariance, Krinsky-Robb inference also gives
 #' the number of draws, and bootstrap inference reports the refits used.
@@ -95,13 +97,15 @@
 #' Printing the aggregate object directly gives the same compact display.
 #'
 #' By default, standard errors use the inference stored in the input object.
-#' Coefficient summaries can select HC0, cluster-robust CR0, or bootstrap
-#' inference. Margins summaries can also select analytic delta-method or
-#' Krinsky-Robb inference. Aggregate SEs use the joint covariance of outcome
-#' effects from the selected method.
+#' Coefficient summaries can select HC1, cluster-robust CR1, or bootstrap
+#' inference. Margins summaries propagate these covariance choices by the
+#' analytical delta method; KR1 instead simulates from the corresponding
+#' HC1 or CR1 coefficient covariance.
+#' Aggregate SEs use the joint covariance of outcome effects from the
+#' selected method.
 #' Supplying inference arguments returns a new summary without changing the
 #' input object. Margins overrides require the saved model and effect
-#' specification in current margins objects. Fit with \code{boot = TRUE} to
+#' specification in margins objects. Fit with \code{boot = TRUE} to
 #' save bootstrap replications for reuse across summaries. A bootstrap computed
 #' only for a summary is available through \code{attr(result, "bootstrap")}.
 #' Progress counts attempted refits, including failures; parallel bars advance
@@ -194,7 +198,7 @@
 #' summary(aggregate, sepline = TRUE, digits = 4)
 #'
 #' # Compare coefficient inference without changing the fit
-#' hc <- summary(fit, se = "HC")
+#' hc <- summary(fit, se = "HC1")
 #' attr(hc, "vcov.full")
 #' attr(hc, "tables")
 summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
@@ -301,9 +305,13 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
     }
     if (is.null(se)) {
       se <- object$se.method
-      if (is.null(se)) se <- if (!is.null(object$ztable)) "KR" else FALSE
+      if (!is.null(se)) se <- switch(se, HC = "HC0", CR = "CR0", KR = "KR0", se)
+      if (is.null(se)) se <- if (!is.null(object$ztable)) "KR0" else FALSE
       if (identical(se, "none")) se <- FALSE
-      if (!is.null(cluster) && (identical(se, "HC") || identical(se, FALSE))) se <- "CR"
+      if (!is.null(cluster)) {
+        if (se %in% c("HC0", "HC1")) se <- paste0("CR", substr(se, 3L, 3L))
+        if (identical(se, FALSE)) se <- "CR1"
+      }
     }
     override <- list(se = se, cluster = cluster, R = R, seed = seed,
                       parallel = parallel, ncpus = ncpus, cl = cl, progress = progress)
@@ -423,18 +431,20 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, sepline = FALSE,
 summaryInference <- function(object) {
   if (inherits(object, "fmlogit.wtp") && !is.null(object$inference)) return(object$inference)
   method <- object$se.method
+  if (!is.null(method)) method <- switch(method, HC = "HC0", CR = "CR0", method)
   if (is.null(method)) {
     method <- if (inherits(object, "fmlogit")) {
-      if (is.null(object$cluster)) "HC" else "CR"
+      if (is.null(object$cluster)) "HC0" else "CR0"
     } else if (!is.null(object$ztable) || !is.null(object[["se"]]) ||
                identical(colnames(object$wtp),
                          c("Estimate", "Std. Error", "z value", "Pr(>|z|)"))) {
-      "KR"
+      "KR0"
     } else "none"
   }
   info <- list(method = method)
   if (!is.null(object$coefficient.se.method)) {
-    info$coefficient.method <- object$coefficient.se.method
+    method <- object$coefficient.se.method
+    info$coefficient.method <- switch(method, HC = "HC0", CR = "CR0", method)
   }
   n.clusters <- object$n.clusters
   if (is.null(n.clusters)) n.clusters <- object$model$n.clusters

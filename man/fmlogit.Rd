@@ -63,18 +63,20 @@ if estimation is slow.}
 \item{cluster}{Optional vector of cluster identifiers of length \code{N}. Clusters
 are assumed independent, while observations within a cluster may be
 dependent. At least two clusters must contain positive-weight observations.
-The default, NULL, uses observation-level HC0 inference.}
+The default, NULL, uses observation-level HC1 inference.}
 
-\item{X}{Deprecated alias for \code{x}, retained for older scripts. Supply only
+\item{X}{Deprecated alias for \code{x}. Supply only
 one of \code{x} and \code{X}; using \code{X} gives a warning.}
 
 \item{reltol}{Positive relative convergence tolerance passed to \code{maxLik()}.}
 
 \item{print.level}{Optimiser verbosity; default 1 (short output).}
 
-\item{se}{Coefficient standard errors: \code{"HC"} for HC0, \code{"CR"} for one-way
-cluster-robust CR0, or \code{"boot"} for a pairs-bootstrap covariance.
-The default is \code{"CR"} when \code{cluster} is supplied and \code{"HC"} otherwise.}
+\item{se}{Coefficient standard errors: \code{"HC1"} for observation-level sandwich
+covariance, \code{"CR1"} for one-way cluster-robust covariance, or \code{"boot"} for
+a pairs-bootstrap covariance. The default is \code{"CR1"} when \code{cluster} is
+supplied and \code{"HC1"} otherwise. \code{"HC0"} and \code{"CR0"} omit the finite-sample
+multipliers.}
 
 \item{boot}{Save bootstrap coefficient estimates and resampling information?
 Defaults to FALSE. Setting TRUE leaves the selected \code{se} method unchanged;
@@ -110,7 +112,7 @@ records the method, iteration count, convergence code, and message.
 clusters with positive weights; both are NULL without cluster identifiers.
 \code{coefficient} is \code{J}-by-\code{K}, with an all-zero first row. \code{vcov.full} is
 the complete \code{K(J-1)}-by-\code{K(J-1)} joint covariance for \code{se.method}.
-\code{vcov} is a legacy list of \code{J} diagonal blocks of \code{vcov.full}, with a zero
+\code{vcov} is a list of \code{J} diagonal blocks of \code{vcov.full}, with a zero
 block for the normalised baseline (cross-category blocks are only in
 \code{vcov.full}). \code{fitted.values} holds the \code{N}-by-\code{J} fitted shares.
 When requested, \code{bootstrap} contains successful \code{estimates}, a logical
@@ -140,19 +142,18 @@ outcome instead; fitted shares and partial effects are invariant to the
 choice of baseline.
 The objective is \eqn{\sum_i w_i \sum_j y_{ij} \log p_{ij}}{sum_i w_i sum_j y_ij log(p_ij)},
 as described by \insertCite{mullahy2015multivariate}{fmlogit}.
-The default HC0 covariance places the sum of outer products of the weighted
-\emph{full} scores between two copies of the inverse weighted negative Hessian.
-For unweighted scores \eqn{s_i}, this is
-\eqn{H^{-1}(\sum_i w_i^2 s_i s_i')H^{-1}}, where
+The HC1 covariance places the sum of outer products of the weighted \emph{full}
+scores between two copies of the inverse weighted negative Hessian, with
+a finite-sample multiplier. For unweighted scores \eqn{s_i}, this is
+\eqn{\frac{N}{N-d}H^{-1}(\sum_i w_i^2 s_i s_i')H^{-1}}, where
 \eqn{H = -\sum_i w_i\partial s_i/\partial\theta'}.
 The squared weights arise because each score already contains its weight.
 With \code{cluster}, scores are first summed within each cluster:
 \eqn{S_c = \sum_{i\in c} w_i s_i}. The covariance then becomes
-\eqn{H^{-1}(\sum_c S_c S_c')H^{-1}}.
-This analytical CR0 calculation
-requires no bootstrap and applies no finite-sample multiplier. Singleton
-clusters reproduce HC0. Normal z tests are retained, so reliable inference
-requires enough independent clusters.
+\eqn{\frac{G}{G-1}\frac{N-1}{N-d}H^{-1}(\sum_c S_c S_c')H^{-1}}.
+This analytical CR1 calculation requires no bootstrap. With a separate
+cluster for each observation, it reproduces HC1. Normal z tests are used,
+so reliable inference requires enough independent clusters.
 These covariance estimates follow the robust fractional-regression approach
 of \insertCite{papke1996econometric}{fmlogit}; neither observation weights
 nor the one-way cluster option supply stratification or finite-population
@@ -182,26 +183,35 @@ and
 }{
   H(theta_hat) = -sum_{i=1}^{N} w_i * d^2 l_i(theta_hat) / (d theta d theta').
 }
-The cluster-robust sandwich covariance estimator is
+The CR1 sandwich covariance estimator is
 \eqn{
-  \widehat{\mathrm{Var}}_{\mathrm{CR0}}(\hat{\theta}) =
-  H(\hat{\theta})^{-1}
+  \widehat{\mathrm{Var}}_{\mathrm{CR1}}(\hat{\theta}) =
+  \frac{G}{G-1}\frac{N-1}{N-d}H(\hat{\theta})^{-1}
   \left(\sum_{g=1}^{G} S_g(\hat{\theta}) S_g(\hat{\theta})'\right)
   H(\hat{\theta})^{-1}.
 }{
-  Var_CR0(theta_hat) = H(theta_hat)^(-1) *
+  Var_CR1(theta_hat) = G/(G-1) * (N-1)/(N-d) * H(theta_hat)^(-1) *
   (sum_{g=1}^{G} S_g(theta_hat) S_g(theta_hat)') * H(theta_hat)^(-1).
 }
 Summing the scores within clusters before forming their outer products accounts
 for within-cluster score covariances. This estimator reduces to the
-heteroskedasticity-robust HC0 estimator when each observation constitutes a
+heteroskedasticity-robust HC1 estimator when each observation constitutes a
 separate cluster. Under appropriate regularity conditions, it is consistent
 as the number of clusters tends to infinity, allowing for heterogeneous and
 growing cluster sizes (\insertCite{hansen2019asymptotic}{fmlogit}, Section 10;
 \insertCite{mackinnon2023cluster}{fmlogit}, Section 4.4, equation 29).
-No finite-sample correction is
-applied. Asymptotic Wald inference may be unreliable when the number of
-clusters is small or when a few clusters dominate the sample.
+In the finite-sample multipliers, \eqn{N} counts retained observations with
+positive weights, \eqn{G} counts clusters containing them, and \eqn{d=K(J-1)}
+counts all free coefficients, including the intercepts for non-baseline
+outcomes. The fixed baseline coefficients are excluded.
+\insertCite{cameron2015practitioner;textual}{fmlogit}, equation (12),
+gives this CR1 multiplier for OLS. Their parameter count \eqn{K}
+(pp. 323 and 351) is denoted \eqn{d} here, since this package uses
+\eqn{K} for design columns.
+The same multiplier is applied to the joint quasi-likelihood sandwich.
+HC1 and CR1 require \eqn{N>d}. These adjustments do not make Wald inference
+exact in small samples. Inference may remain unreliable with few or
+dominant clusters.
 
 Bootstrap inference draws complete observations with replacement, keeping
 all outcome shares, covariate values and the original weight together.
@@ -265,20 +275,20 @@ y <- sim$y.multinom[cluster, ]
 x <- sim$x[cluster, ]
 w <- weights[cluster]
 
-# Weighted estimation with HC0 and CR0 standard errors
-fit.hc <- fmlogit(y, x, weights = w, print.level = 0)
-fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, print.level = 0)
+# Weighted estimation with HC1 and CR1 standard errors
+fit.hc <- fmlogit(y, x, weights = w, se = "HC1", print.level = 0)
+fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1", print.level = 0)
 
 # Compare standard errors
-se <- cbind(HC0 = sqrt(diag(vcov(fit.hc))),
-            CR0 = sqrt(diag(vcov(fit.cr))))
-round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 3)
+se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
+            CR1 = sqrt(diag(vcov(fit.cr))))
+round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 
 # Save one bootstrap for use by both coefficient and effects summaries
 fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49, print.level = 0)
 summary(fit.b, se = "boot")
 ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
-summary(ame, se = "HC")
+summary(ame, se = "HC1")
 
 # Parallel bootstrap, including on Windows
 \dontrun{

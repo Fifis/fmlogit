@@ -9,6 +9,7 @@ test_that("Aggregate uncertainty retains outcome covariance and adding-up identi
                             R = 100L), class = "fmlogit.margins")
   values <- c(0, 10, 20)
   result <- wtp(margins, values)$wtp
+  expect_output(print(wtp(margins, values)), "Krinsky-Robb KR0 (100 draws)", fixed = TRUE)
   expect_equal(unname(result[, "Estimate"]), sum(values * effects))
   expected.se <- sqrt(10^2*0.04 + 20^2*0.09 + 2*10*20*0.03)
   expect_equal(unname(result[, "Std. Error"]), expected.se)

@@ -262,7 +262,11 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
                  marginSpecification(object, varlist, aggregate = TRUE))
   if (indv.obs) outlist$wtp.obs <- wtp.mat
   outlist$se.method <- object$se.method
-  if (is.null(outlist$se.method)) outlist$se.method <- if (has.se) "KR" else "none"
+  if (!is.null(outlist$se.method)) {
+    method <- outlist$se.method
+    outlist$se.method <- switch(method, HC = "HC0", CR = "CR0", method)
+  }
+  if (is.null(outlist$se.method)) outlist$se.method <- if (has.se) "KR0" else "none"
   outlist$inference$method <- outlist$se.method
   if (has.se) {
     outlist$cov.list <- object$cov.list[varlist]

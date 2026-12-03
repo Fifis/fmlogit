@@ -12,24 +12,26 @@
 #'   the weighted mean of the design values, or \code{"aveacr"} for weighted
 #'   average effects.
 #' @param se \code{FALSE} (the default) omits standard errors. \code{TRUE}
-#'   inherits the fitted model's method. Select \code{"HC"} or \code{"CR"}
-#'   for analytical delta-method standard errors, \code{"KR"} for
-#'   Krinsky-Robb simulation, or \code{"boot"} for bootstrap standard errors.
+#'   inherits the fitted model's method. Select \code{"HC1"} or \code{"CR1"}
+#'   for analytical delta-method standard errors, \code{"KR1"} for Krinsky-Robb
+#'   simulation, or \code{"boot"} for bootstrap standard errors. The options
+#'   \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit finite-sample adjustments.
 #' @param varlist Character vector of column names in \code{object$x}, in the
 #'   desired output order. By default, all columns except the first, intercept
 #'   column are selected. Use \code{"(Intercept)"} to select the intercept.
 #' @param at Optional finite numeric vector of length \code{K - 1}, giving the
 #'   non-intercept design values in the order of \code{colnames(object$x)[-1]}.
 #'   Available only with \code{marg.type = "atmean"}.
-#' @param R Number of joint coefficient draws for \code{se = "KR"}, or requested
-#'   bootstrap replications when no saved bootstrap is available. Defaults to
-#'   1000; must be an integer of at least two for simulation. A saved bootstrap
+#' @param R Number of joint coefficient draws for Krinsky-Robb simulation,
+#'   or the requested number of bootstrap replications when no
+#'   saved bootstrap is available. Defaults to 1000; must be an integer of at
+#'   least two for simulation. A saved bootstrap
 #'   always uses all successful replications, regardless of \code{R}.
 #' @param seed Integer simulation seed, or \code{NULL} to use the current RNG
 #'   state. Defaults to 1. A supplied seed preserves the caller's RNG state.
-#' @param cluster Optional cluster identifiers for \code{se = "CR"} or a
-#'   cluster bootstrap, in original or retained row order. Defaults to the
-#'   cluster identifiers saved in the fitted model.
+#' @param cluster Optional cluster identifiers for cluster-robust inference,
+#'   clustered Krinsky-Robb inference, or a cluster bootstrap, in original or
+#'   retained row order. Defaults to the cluster identifiers saved in the fit.
 #' @param parallel Bootstrap parallel mode: \code{"no"}, \code{"multicore"},
 #'   or \code{"snow"}, as in \code{boot::boot()}.
 #' @param ncpus Number of bootstrap worker processes.
@@ -61,12 +63,18 @@
 #' or update related design columns.
 #'
 #' Analytical standard errors use the exact Jacobian of the requested effects
-#' and the full joint HC0 or CR0 coefficient covariance. Krinsky-Robb draws the
-#' non-baseline coefficient vector jointly from its estimated normal
-#' distribution and uses the ordinary sample covariance of the resulting
-#' effects. It inherits the selected coefficient covariance, including a
-#' bootstrap covariance. Its symmetric covariance square root permits singular
-#' covariance matrices and avoids arbitrary eigenvector signs.
+#' and the selected full joint coefficient covariance.
+#' See \code{\link{fmlogit}} for the finite-sample multipliers and their
+#' parameter count. Krinsky-Robb draws the non-baseline coefficient vector
+#' jointly from its estimated normal distribution and uses the ordinary
+#' sample covariance of the resulting effects.
+#' \code{"KR1"} uses HC1 or CR1. The fitted
+#' model supplies the HC or CR family, unless explicit cluster identifiers
+#' request CR. For a fit using bootstrap inference, cluster identifiers select
+#' CR and their absence selects HC. These simulation methods therefore use
+#' an analytical sandwich covariance rather than the bootstrap covariance.
+#' The symmetric covariance square root permits singular covariance matrices
+#' and avoids arbitrary eigenvector signs.
 #'
 #' Bootstrap inference evaluates each successful saved coefficient refit, or
 #' first creates bootstrap refits when none are saved. Refitting resamples
@@ -156,7 +164,7 @@
 #'
 #' # Discrete effect of changing x1 from its minimum to its maximum,
 #' # holding x2 fixed at zero
-#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR", R = 200)
+#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR1", R = 200)
 #' summary(de)
 #'
 #' # Marginal effects for individual observations
@@ -177,11 +185,11 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     has.se <- se
     requested.method <- NULL
   } else if (is.character(se) && length(se) == 1L && !is.na(se) &&
-             se %in% c("HC", "CR", "KR", "boot")) {
+             se %in% c("HC0", "HC1", "CR0", "CR1", "KR0", "KR1", "boot")) {
     has.se <- TRUE
     requested.method <- se
   } else {
-    stop("'se' must be TRUE, FALSE, 'HC', 'CR', 'KR', or 'boot'.")
+    stop("'se' must be TRUE, FALSE, HC0, HC1, CR0, CR1, KR0, KR1 or boot.")
   }
   original.at <- at
 
@@ -298,13 +306,19 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
 
   se.method <- "none"
   if (has.se) {
+    coefficient.method <- requested.method
+    if (!is.null(requested.method) && requested.method %in% c("KR0", "KR1")) {
+      clustered <- !is.null(cluster) || isTRUE(object$se.method %in% c("CR0", "CR1", "CR")) ||
+        ((is.null(object$se.method) || identical(object$se.method, "boot")) && !is.null(object$cluster))
+      coefficient.method <- paste0(if (clustered) "CR" else "HC", substr(requested.method, 3L, 3L))
+    }
     object <- modelInference(object,
-      se = if (identical(requested.method, "KR")) NULL else requested.method,
+      se = coefficient.method,
       cluster = cluster, R = R, seed = seed, parallel = parallel, ncpus = ncpus, cl = cl,
       progress = progress)
     se.method <- if (is.null(requested.method)) object$se.method else requested.method
   }
-  analytical <- se.method %in% c("HC", "CR")
+  analytical <- se.method %in% c("HC0", "HC1", "CR0", "CR1")
   result <- evaluate(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
   outlist <- list(effects = result$effects, se = NULL, weights = weights)
   draws <- 0L
@@ -321,7 +335,7 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
       effect.vcov <- (effect.vcov + t(effect.vcov))/2
       outlist$jacobian <- result$jacobian
     } else {
-      if (se.method == "KR") {
+      if (se.method %in% c("KR0", "KR1")) {
         if (!is.numeric(R) || length(R) != 1L || !is.finite(R) ||
             R < 2 || R != floor(R) || R > .Machine$integer.max) {
           stop("'R' must be an integer of at least two for Krinsky-Robb inference.")
@@ -404,9 +418,12 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   outlist$specification <- list(effect = effect, marg.type = marg.type,
                                 varlist = varlist, at = original.at)
   inference.out <- switch(se.method,
-    HC = "analytical HC standard error calculated",
-    CR = "analytical CR standard error calculated",
-    KR = "Krinsky-Robb standard error calculated",
+    HC0 = "analytical HC0 standard error calculated",
+    HC1 = "analytical HC1 standard error calculated",
+    CR0 = "analytical CR0 standard error calculated",
+    CR1 = "analytical CR1 standard error calculated",
+    KR0 = "Krinsky-Robb KR0 standard error calculated",
+    KR1 = "Krinsky-Robb KR1 standard error calculated",
     boot = "bootstrap standard error calculated",
     "standard error not computed")
   outlist$expl <- paste(effect, "effect", marg.type.out, inference.out)

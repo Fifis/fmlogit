@@ -76,7 +76,7 @@ test_that("model summaries retain numeric precision and print selected inference
   expect_identical(rownames(summary(fit, varlist = c("urban", "income"))$coefficients),
                    c("other:urban", "other:income"))
 
-  cr <- summary(fit, se = "CR", cluster = rep(seq_len(10), each = 4L))
+  cr <- summary(fit, se = "CR0", cluster = rep(seq_len(10), each = 4L))
   expect_equal(cr$coefficients[, "Std. Error"], sqrt(diag(attr(cr, "vcov.full"))),
                ignore_attr = TRUE)
   printed <- capture.output(value <- print(cr))
@@ -130,15 +130,15 @@ test_that("margins print compact tables without altering numeric results", {
 test_that("effect summaries identify analytical, simulated and bootstrap inference", {
   fit <- summaryModel()
   cluster <- rep(seq_len(10), each = 4L)
-  cr <- effects(fit, marg.type = "aveacr", se = "CR", cluster = cluster)
+  cr <- effects(fit, marg.type = "aveacr", se = "CR0", cluster = cluster)
   tab <- summary(cr)
   expect_equal(tab$table[, 3:6], data.frame(do.call(rbind, cr$ztable), row.names = NULL),
                ignore_attr = TRUE)
   expect_output(print(tab), "delta method (CR0; 10 clusters)", fixed = TRUE)
-  hc <- summary(cr, se = "HC")
+  hc <- summary(cr, se = "HC0")
   expect_output(print(hc), "delta method (HC0)", fixed = TRUE)
-  expect_equal(attr(hc, "vcov.full"), effects(fit, marg.type = "aveacr", se = "HC")$vcov.full)
-  kr <- effects(cr$model, se = "KR", R = 12L)
+  expect_equal(attr(hc, "vcov.full"), effects(fit, marg.type = "aveacr", se = "HC0")$vcov.full)
+  kr <- effects(cr$model, se = "KR0", R = 12L)
   expect_output(print(kr), "12 draws; CR0 coefficient covariance; 10 clusters", fixed = TRUE)
 
   boot <- fmlogit(fit$y, fit$x, cluster = cluster, boot = TRUE, R = 7L,
@@ -157,7 +157,7 @@ test_that("discrete summaries show the original endpoints and supplied values", 
   outlier[, "income"] <- 100
   fit <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
                   weights = c(rep(1, 40), 0), print.level = 0L)
-  margins <- effects(fit, effect = "discrete", at = c(0.2, 0), se = "HC")
+  margins <- effects(fit, effect = "discrete", at = c(0.2, 0), se = "HC0")
   tab <- summary(margins, varlist = c("urban", "income"))
   expect_equal(tab$contrasts, cbind(From = c(urban = 0, income = -1), To = c(1, 1)))
   expect_equal(tab$at, c(income = 0.2, urban = 0))

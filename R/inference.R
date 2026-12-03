@@ -33,8 +33,24 @@ modelFunctions <- function(y, x, weights) {
 
 # HC0 = H^{-1} sum_i psi_i psi_i' H^{-1}, psi_i = w_i s_i.
 # CR0 replaces observation scores by their sums within independent clusters.
+# HC1 multiplies HC0 by N/(N-d); CR1 multiplies CR0 by G/(G-1)*(N-1)/(N-d).
+# d counts all free coefficients: it is K in Cameron and Miller (2015), eq. (12).
 modelCovariance <- function(object, se) {
   weights <- fitWeights(object)
+  N <- sum(weights > 0)
+  d <- length(object$raw.estimates)
+  correction <- 1
+  if (se %in% c("HC1", "CR1")) {
+    if (N <= d) {
+      stop("HC1 and CR1 require more positive-weight observations than free coefficients; ",
+           "use HC0, CR0 or boot instead.")
+    }
+    correction <- N/(N-d)
+    if (se == "CR1") {
+      G <- length(unique(object$cluster[weights > 0]))
+      correction <- G/(G-1)*(N-1)/(N-d)
+    }
+  }
   functions <- modelFunctions(object$y, object$x, weights/mean(weights))
   bread <- -functions$hessian(object$raw.estimates)
   if (any(!is.finite(bread))) {
@@ -47,8 +63,8 @@ modelCovariance <- function(object, se) {
   }
   bread.inv <- solve(bread)
   scores <- functions$scoreObs(object$raw.estimates)
-  if (se == "CR") scores <- rowsum(scores, object$cluster, reorder = FALSE)
-  bread.inv %*% crossprod(scores) %*% bread.inv
+  if (se %in% c("CR0", "CR1")) scores <- rowsum(scores, object$cluster, reorder = FALSE)
+  correction*(bread.inv %*% crossprod(scores) %*% bread.inv)
 }
 
 # Use the selected covariance throughout the coefficient tables and extractors.
@@ -216,7 +232,9 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
                             progress = interactive()) {
   current.method <- object$se.method
-  if (is.null(current.method)) current.method <- if (is.null(object$cluster)) "HC" else "CR"
+  if (!is.null(current.method)) {
+    current.method <- switch(current.method, HC = "HC0", CR = "CR0", current.method)
+  }
   changed <- FALSE
   if (!is.null(cluster)) {
     N <- nrow(object$x)
@@ -229,15 +247,20 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
     if (anyNA(cluster)) stop("'cluster' must not be missing for any retained observation.")
     changed <- !identical(cluster, object$cluster)
     object$cluster <- cluster
-    if (is.null(se)) se <- "CR"
+    if (is.null(se)) se <- if (isTRUE(current.method %in% c("HC0", "CR0"))) "CR0" else "CR1"
   }
-  if (is.null(se)) se <- current.method
-  se <- match.arg(se, c("HC", "CR", "boot"))
+  if (is.null(se)) {
+    se <- current.method
+    if (is.null(se)) se <- if (is.null(object$cluster)) "HC1" else "CR1"
+  }
+  se <- match.arg(se, c("HC0", "HC1", "CR0", "CR1", "boot"))
   if (!is.null(object$cluster)) {
     object$n.clusters <- length(unique(object$cluster[fitWeights(object) > 0]))
     if (object$n.clusters < 2L) stop("'cluster' must identify at least two clusters with positive weights.")
   }
-  if (se == "CR" && is.null(object$cluster)) stop("'se = \"CR\"' requires cluster identifiers.")
+  if (se %in% c("CR0", "CR1") && is.null(object$cluster)) {
+    stop("CR0 and CR1 require cluster identifiers.")
+  }
   if (changed) object$bootstrap <- NULL
   if (!changed && identical(se, current.method) && !is.null(object$vcov.full)) {
     object$se.method <- se

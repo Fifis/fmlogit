@@ -70,9 +70,9 @@ test_that("HC and CR overrides agree across summaries and effects without changi
   cluster <- rep(1:15, each = 6L)
   fit <- inferenceFit(cluster = cluster)
   original <- fit
-  expect_identical(fit$se.method, "CR")
-  expect_identical(effects(fit, se = TRUE, R = 0L)$se.method, "CR")
-  for (method in c("HC", "CR")) {
+  expect_identical(fit$se.method, "CR1")
+  expect_identical(effects(fit, se = TRUE, R = 0L)$se.method, "CR1")
+  for (method in c("HC0", "HC1", "CR0", "CR1")) {
     alternate <- rep(1:10, each = 9L)
     reference <- inferenceFit(cluster = alternate, se = method)
     table <- summary(fit, se = method, cluster = alternate)
@@ -83,8 +83,8 @@ test_that("HC and CR overrides agree across summaries and effects without changi
     expect_identical(margins$se.method, method)
   }
   expect_identical(fit, original)
-  expect_identical(summary(effects(fit), cluster = cluster)$se.method, "CR")
-  expect_error(summary(inferenceFit(), se = "CR"), "cluster")
+  expect_identical(summary(effects(fit), cluster = cluster)$se.method, "CR1")
+  expect_error(summary(inferenceFit(), se = "CR0"), "cluster")
 })
 
 test_that("Saved cluster bootstrap draws replay coefficients and fixed-design effects", {
@@ -92,10 +92,10 @@ test_that("Saved cluster bootstrap draws replay coefficients and fixed-design ef
   set.seed(897)
   old.seed <- .Random.seed
   fit <- fmlogit(plain$y, plain$x, weights = plain$weights,
-                 cluster = rep(1:15, each = 6L), se = "HC", boot = TRUE,
+                 cluster = rep(1:15, each = 6L), se = "HC0", boot = TRUE,
                  R = 16L, seed = 19L, method = "BFGS", print.level = 0L)
   expect_identical(.Random.seed, old.seed)
-  expect_identical(fit$se.method, "HC")
+  expect_identical(fit$se.method, "HC0")
   saved <- fit$bootstrap
   expect_s3_class(saved$result, "boot")
   expect_equal(length(saved$success), 16L)

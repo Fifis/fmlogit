@@ -147,17 +147,17 @@ B = \sum_i g_i g_i' = \sum_i w_i^2 u_i u_i'.
 \]
 Thus the Hessian contains each weight once and the score outer products
 contain its square. Evaluating these matrices at the fitted coefficients
-gives the joint HC0 estimate
+gives the joint HC1 estimate
 \[
-\widehat{\mathrm{Var}}(\hat\theta)
-= \hat H^{-1}\hat B\hat H^{-1}.
+\widehat{\mathrm{Var}}_{HC1}(\hat\theta)
+= \frac{N}{N-d}\hat H^{-1}\hat B\hat H^{-1}.
 \]
 
 Both the Hessian and the scores include all non-baseline outcomes.
 The covariance therefore retains dependence between coefficients from
-different outcome equations. `vcov(fit)` returns this full matrix;
-`fit$vcov` contains only its individual outcome blocks and a zero baseline
-block.
+different outcome equations. `vcov(fit)` returns the selected full matrix,
+including its finite-sample multiplier; `fit$vcov` contains
+only its individual outcome blocks and a zero baseline block.
 
 This is a linearisation of the estimating equations. A small change in
 their total score changes the coefficients by approximately $H^{-1}$
@@ -167,7 +167,7 @@ score covariance gives the sandwich.
 Multiplying every weight by a constant $c>0$ multiplies the objective,
 scores, and Hessian by $c$, and $B$ by $c^2$. The maximiser is unchanged,
 and the factors cancel in $(cH)^{-1}(c^2B)(cH)^{-1}$. Coefficients and
-their HC0 covariance therefore depend on relative weights, not their
+their HC1 covariance therefore depend on relative weights, not their
 overall scale. Small numerical optimisation differences may still occur.
 For numerical stability, the implementation rescales optimisation
 weights to have mean one. This keeps the optimiser's step sizes unchanged
@@ -175,7 +175,7 @@ when the same relative weights are expressed in different units.
 The fitted object retains the supplied weights
 for the retained rows, and its reported quasi-log-likelihood is restored
 to their original scale. That likelihood value changes in proportion to
-the weights, even though the coefficient estimates and HC0 covariance do not.
+the weights, even though the coefficient estimates and HC1 covariance do not.
 
 Ordinary multinomial-logit inverse-Hessian standard errors generally do
 not describe the variability of fractional shares. Robust standard errors
@@ -195,22 +195,31 @@ each cluster. If $I_c$ is the set of observations in cluster $c$, define
 \[
 S_c=\sum_{i\in I_c}g_i,\quad
 B_{\mathrm{cl}}=\sum_cS_cS_c',\quad
-\widehat{\mathrm{Var}}_{\mathrm{cl}}(\hat\theta)
-=\hat H^{-1}B_{\mathrm{cl}}\hat H^{-1}.
+\widehat{\mathrm{Var}}_{CR1}(\hat\theta)
+=\frac{G}{G-1}\frac{N-1}{N-d}\hat H^{-1}B_{\mathrm{cl}}\hat H^{-1}.
 \]
-This is the unadjusted CR0 covariance. It allows arbitrary dependence
-within a cluster while treating different clusters as independent. It
-requires no bootstrap or coefficient simulation, and no finite-sample
-multiplier is applied. With a separate cluster for every observation,
-it reduces to HC0. As with HC0, rescaling all weights leaves the
+This is the CR1 covariance. It allows arbitrary dependence within a
+cluster while treating different clusters as independent. It requires no
+bootstrap or coefficient simulation. With a separate cluster for every
+observation, CR1 reduces to HC1. Rescaling all weights leaves the
 covariance unchanged.
+
+In the finite-sample multipliers, $N$ counts retained observations with
+positive weights, $G$ counts clusters containing them, and $d=K(J-1)$ is the total number
+of estimated coefficients, including the intercepts for non-baseline
+outcomes. The baseline coefficients are fixed and do not enter $d$.
+[Cameron and Miller (2015)](https://doi.org/10.3368/jhr.50.2.317),
+equation (12), give the CR1 multiplier for OLS. Their $K$ denotes the
+number of estimated parameters (p. 351); it is called $d$ here to preserve the
+package's use of $K$ for design columns. The same multiplier is applied
+to the joint quasi-likelihood sandwich. These methods require $N>d$.
 
 At least two clusters must contain observations with positive weights.
 Rows with missing identifiers are omitted jointly with incomplete
 response or covariate rows. The fit stores the retained identifiers in
 `cluster` and the number of positive-weight clusters in `n.clusters`.
-Wald tables continue to use normal z tests; no small-cluster correction
-is made. The [sandwich documentation](https://CRAN.R-project.org/package=sandwich)
+Wald tables continue to use normal z tests. The covariance multipliers do
+not provide exact small-sample inference or remove every source of bias. The [sandwich documentation](https://CRAN.R-project.org/package=sandwich)
 describes the score-summing construction and distinguishes optional
 small-sample adjustments.
 
@@ -314,19 +323,20 @@ analytically for marginal and discrete effects, retaining covariance across
 all selected covariates and outcomes.
 
 With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
-method: analytical HC0 without clusters or CR0 with clusters by default,
-and bootstrap inference when selected in the fit. Use `se = "HC"` or
-`"CR"` to choose an analytical coefficient covariance explicitly.
+method: analytical HC1 without clusters or CR1 with clusters by default,
+and bootstrap inference when selected in the fit. Use `se = "HC1"` or
+`se = "CR1"` to choose an analytical covariance explicitly.
 For example, after fitting `fit`, calculate weighted average effects and
 compare their inference without changing the saved object:
 
 ```r
 ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
-summary(ame, se = "HC")
-summary(ame, se = "KR", R = 1000, seed = 123)
+summary(ame, se = "HC1")
+summary(ame, se = "KR1", R = 1000, seed = 123)
 ```
 
-Select the simulation-based **Krinsky--Robb method** with `se = "KR"`.
+Select the simulation-based **Krinsky--Robb method** with `se = "KR1"`.
+It uses the corresponding HC1 or CR1 coefficient covariance.
 For each simulation index $r = 1,\ldots,R$, it draws
 \[
 \theta^{(r)} \sim
@@ -338,8 +348,11 @@ For effects at the mean, every draw uses the same weighted mean profile
 or the same explicit `at` values. The first outcome's coefficients remain
 zero in every draw.
 
-The coefficient covariance is the fitted HC0, clustered CR0, or bootstrap
-matrix, as appropriate. All valid positive semidefinite matrices use their
+The fitted model supplies the HC or CR family unless explicit cluster
+identifiers request CR. For a fit using bootstrap inference, cluster
+identifiers select CR and their absence selects HC. KR1 therefore uses
+the corresponding analytical sandwich covariance rather than the
+bootstrap covariance. All valid positive semidefinite matrices use their
 principal symmetric square root, obtained from the eigenvalue
 decomposition. This root is unchanged by eigenvector sign changes or a
 different basis within an equal-eigenvalue subspace. Using the same
@@ -409,9 +422,10 @@ in the main process. Saved refits are reused without new optimisation, while
 bootstrap effect evaluations can have a separate bar. Supplying only `progress`
 to a summary retains the stored inference.
 
-Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`; margins
-summaries also accept `"KR"`. Overrides return a new summary without
-changing the input object. Replacement cluster identifiers can follow the
+Fitted-model summaries accept `se = "HC1"`, `"CR1"`, or `"boot"`;
+margins summaries also accept `"KR1"`. The options `"HC0"`, `"CR0"`, and
+`"KR0"` omit finite-sample adjustments.
+Overrides return a new summary without changing the input object. Replacement cluster identifiers can follow the
 original or retained row order. A bootstrap computed only for a summary
 is retained in `attr(result, "bootstrap")`; save it in the initial fit
 with `boot = TRUE` to share refits across later calculations.
@@ -613,6 +627,9 @@ are not implemented here.
 
 # References
 
+- Cameron, A. C., and Miller, D. L. (2015).
+  [A practitioner's guide to cluster-robust inference](https://doi.org/10.3368/jhr.50.2.317).
+  *Journal of Human Resources*, 50(2), 317--372.
 - Mullahy, J. (2015). [Multivariate fractional regression estimation of
   econometric share models](https://doi.org/10.1515/jem-2012-0006).
   *Journal of Econometric Methods*, 4(1), 71--100.

@@ -148,8 +148,9 @@ The cluster-robust covariance estimator accounts for their dependence.
 
 ## Estimation
 
-Fit the model using the default optimiser and the simulated observation
-weights. All examples below use the same simulated data unless stated otherwise.
+Fit the model using the default optimiser and the simulated observation weights.
+The examples use the defaults: HC1 without clusters and CR1 with clusters.
+All examples below use the same simulated data unless stated otherwise.
 Printing `fit` shows a `Call` pseudo formula for the processed design,
 including `(Intercept)` and the expanded factor columns, followed by numeric
 coefficients for every outcome. An asterisk marks the baseline outcome,
@@ -159,7 +160,7 @@ and covariate, with the selected standard errors, z statistics, two-sided
 normal p-values, and significance symbols. The fixed baseline is not tested.
 
 ```r
-fit <- fmlogit(y, x, weights = weights)
+fit <- fmlogit(y, x, weights = weights, print.level = 0)
 fit
 ```
 
@@ -184,18 +185,18 @@ Call:
 (home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
 Baseline: home (coefficients fixed at zero)
-Standard errors: HC0
+Standard errors: HC1
 
 Coefficients:
-                   Estimate Std. Error z value Pr(>|z|)    
-travel:(Intercept)   1.1824     0.1102   10.73  < 2e-16 ***
-travel:income       -0.5393     0.0332  -16.24  < 2e-16 ***
-travel:urban1        0.8712     0.1366    6.38  1.8e-10 ***
-travel:urban2        0.5369     0.1065    5.04  4.6e-07 ***
-other:(Intercept)   -1.0619     0.1767   -6.01  1.9e-09 ***
-other:income         0.4674     0.0467   10.01  < 2e-16 ***
-other:urban1        -0.5965     0.1254   -4.76  2.0e-06 ***
-other:urban2        -1.1348     0.1872   -6.06  1.3e-09 ***
+                   Estimate Std. Error z value Pr(>|z|)
+travel:(Intercept)   1.1824     0.1149   10.29  < 2e-16 ***
+travel:income       -0.5393     0.0346  -15.58  < 2e-16 ***
+travel:urban1        0.8712     0.1424    6.12  9.5e-10 ***
+travel:urban2        0.5369     0.1110    4.84  1.3e-06 ***
+other:(Intercept)   -1.0619     0.1842   -5.76  8.2e-09 ***
+other:income         0.4674     0.0487    9.60  < 2e-16 ***
+other:urban1        -0.5965     0.1308   -4.56  5.1e-06 ***
+other:urban2        -1.1348     0.1952   -5.81  6.1e-09 ***
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -206,12 +207,12 @@ travel     0.35   0.35 0.0665  0.1069   0.000
 other      0.39   0.39 0.0847  0.0736   0.037
 
 Observations: 100; free parameters: 8
-Quasi-log-likelihood: -304 
-Joint Wald test of slopes: chi-squared = 683 on 6 df, p-value = <2e-16
+Quasi-log-likelihood: -304
+Joint Wald test of slopes: chi-squared = 629 on 6 df, p-value = <2e-16
 
     Null quasi-deviance: 59.49 on 198 degrees of freedom
 Residual quasi-deviance:  8.44 on 192 degrees of freedom
-AIC: 624 
+AIC: 624
 
 Optimiser: BHHH maximisation
 Iterations: 15
@@ -251,7 +252,7 @@ several fitted models to obtain a comparison table. Comparisons require
 the same response, observations, and weight scale.
 
 The returned summary keeps a stacked numeric Wald table in `$coefficients`
-and a list of numeric tables by outcome in `$tables`. The legacy formatted
+and a list of numeric tables by outcome in `$tables`. The formatted
 `$estimates` field and `summary(fit, list = FALSE)` remain available.
 Rounding controls the display while the numeric fields retain their
 precision. The fit also saves the actual function call in `$call`, the
@@ -260,11 +261,11 @@ in `$optimiser`: method, iterations, convergence code, and message.
 
 ## Inference
 
-Compare the default heteroskedasticity-robust (HC0) standard errors with
-cluster-robust (CR0) standard errors for the actual simulated clusters.
+Compare heteroskedasticity-robust HC1 standard errors with cluster-robust
+CR1 standard errors for the simulated clusters.
 
 ```r
-fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster)
+fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
 summary(fit.cluster)
 ```
 
@@ -273,18 +274,18 @@ Call:
 (home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
 Baseline: home (coefficients fixed at zero)
-Standard errors: CR0 (20 clusters)
+Standard errors: CR1 (20 clusters)
 
 Coefficients:
                    Estimate Std. Error z value Pr(>|z|)
-travel:(Intercept)   1.1824     0.1710    6.92  4.7e-12 ***
-travel:income       -0.5393     0.0443  -12.17  < 2e-16 ***
-travel:urban1        0.8712     0.2414    3.61  0.00031 ***
-travel:urban2        0.5369     0.1680    3.20  0.00140 **
-other:(Intercept)   -1.0619     0.3620   -2.93  0.00335 **
-other:income         0.4674     0.0927    5.04  4.6e-07 ***
-other:urban1        -0.5965     0.2443   -2.44  0.01464 *
-other:urban2        -1.1348     0.3759   -3.02  0.00254 **
+travel:(Intercept)   1.1824     0.1820    6.50  8.1e-11 ***
+travel:income       -0.5393     0.0472  -11.43  < 2e-16 ***
+travel:urban1        0.8712     0.2569    3.39  0.00069 ***
+travel:urban2        0.5369     0.1788    3.00  0.00268 **
+other:(Intercept)   -1.0619     0.3852   -2.76  0.00584 **
+other:income         0.4674     0.0986    4.74  2.2e-06 ***
+other:urban1        -0.5965     0.2600   -2.29  0.02181 *
+other:urban2        -1.1348     0.4001   -2.84  0.00457 **
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -292,20 +293,20 @@ Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’
 ```
 
 ```r
-se <- cbind(HC0 = sqrt(diag(vcov(fit))), CR0 = sqrt(diag(vcov(fit.cluster))))
-round(cbind(se, ratio = se[, "CR0"]/se[, "HC0"]), 4)
+se <- cbind(HC1 = sqrt(diag(vcov(fit))), CR1 = sqrt(diag(vcov(fit.cluster))))
+round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 4)
 ```
 
 ```
-                      HC0    CR0  ratio
-travel:(Intercept) 0.1102 0.1710 1.5518
-travel:income      0.0332 0.0443 1.3346
-travel:urban1      0.1366 0.2414 1.7670
-travel:urban2      0.1065 0.1680 1.5782
-other:(Intercept)  0.1767 0.3620 2.0483
-other:income       0.0467 0.0927 1.9849
-other:urban1       0.1254 0.2443 1.9480
-other:urban2       0.1872 0.3759 2.0084
+                      HC1    CR1  ratio
+travel:(Intercept) 0.1149 0.1820 1.5841
+travel:income      0.0346 0.0472 1.3624
+travel:urban1      0.1424 0.2569 1.8038
+travel:urban2      0.1110 0.1788 1.6111
+other:(Intercept)  0.1842 0.3852 2.0910
+other:income       0.0487 0.0986 2.0263
+other:urban1       0.1308 0.2600 1.9886
+other:urban2       0.1952 0.4001 2.0503
 ```
 
 Clustering changes the estimated covariance matrix, not the coefficient
@@ -394,10 +395,9 @@ and convergence; no general timing guarantee is possible.
 
 ### Step 3. Compute robust standard errors
 
-By default, the package computes an HC0 sandwich covariance matrix for the
-full joint coefficient vector, using observation-level scores and the weighted
-Hessian. This retains covariance between coefficients for different
-outcomes, which matters for joint inference.
+The HC1 sandwich covariance uses observation-level scores and the weighted
+Hessian for the full joint coefficient vector. This retains covariance between
+coefficients for different outcomes, which matters for joint inference.
 
 For observations grouped into independent clusters, supply one identifier
 per original observation through `cluster`. In the simulated example, each 5
@@ -410,12 +410,30 @@ fit.cluster$n.clusters  # 20
 ```
 
 The weighted joint scores are summed within each cluster before their
-outer products are taken. This gives an analytical, unadjusted CR0
-covariance, without bootstrap replications or a finite-sample multiplier.
+outer products are taken. With $H$ denoting the weighted negative Hessian
+and $B$ the sum of score outer products, the covariance is $cH^{-1}BH^{-1}$.
+HC1 uses observation scores; CR1 uses cluster score sums. Their finite-sample
+multipliers are
+
+$$
+c_{HC1}=\frac{N}{N-d}, \qquad
+c_{CR1}=\frac{G}{G-1}\frac{N-1}{N-d}.
+$$
+
 At least two clusters must contain positive-weight observations.
 `fit.cluster$cluster` records the retained identifiers, and
-`fit.cluster$n.clusters` gives this cluster count. With one observation per
-cluster, the calculation reduces to HC0. Wald tables use normal z tests.
+`fit.cluster$n.clusters` gives their cluster count. With one observation per
+cluster, CR1 reduces to HC1. Wald tables use normal z tests.
+
+Here $N$ counts retained observations with positive weights, $G$ counts
+clusters containing them, and $d=K(J-1)$ counts all free coefficients,
+including each estimated intercept and excluding the fixed baseline.
+[Cameron and Miller (2015)](https://doi.org/10.3368/jhr.50.2.317),
+equation (12), give the CR1 factor for OLS. Their $K$ is the total number
+of estimated parameters (p. 351); it is called $d$ here because the package
+uses $K$ for design columns. We apply the same factor to the joint
+quasi-likelihood sandwich. The corrections require $N>d$ and do not make
+inference exact with few clusters.
 
 The Hessian uses each observation's weight once, while the score outer
 products use its square. Multiplying every weight by the same positive
@@ -519,7 +537,7 @@ First, calculate the continuous marginal effects with cluster-robust inference:
 ```r
 ame <- effects.fmlogit(
   fit.cluster, effect = "marginal", marg.type = "aveacr",
-  varlist = "income", se = "KR", R = 1000, seed = 123
+  varlist = "income", se = "KR1", R = 1000, seed = 123
 )
 summary(ame)
 ```
@@ -527,18 +545,18 @@ summary(ame)
 ```
 Marginal effects on expected shares are averaged over 100 observations using the
 model weights.
-Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
+Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Outcome Estimate Std. Error z value Pr(>|z|)
- income    home  0.00505    0.00662   0.762    0.446
- income  travel -0.11100    0.00325 -34.100   <2e-16
- income   other  0.10600    0.00598  17.700   <2e-16
+ income    home  0.00505    0.00706   0.715    0.474
+ income  travel -0.11100    0.00346 -32.000   <2e-16
+ income   other  0.10600    0.00639  16.600   <2e-16
 ```
 
 The returned summary keeps the unrounded long table in `$table`, with
 `Term` and `Outcome` identifying each row. `$tables` retains the numeric
 results by covariate, while `$at` and `$contrasts` retain the reference
-profile and change endpoints where relevant. The legacy `$estimates` field
+profile and change endpoints where relevant. The formatted `$estimates` field
 and `summary(ame, list = FALSE)` remain available.
 
 For the three-level factor, predict shares for every observation at each
@@ -573,19 +591,19 @@ and 2 at income 4, with `urban1` fixed at zero:
 
 ```r
 summary(effects.fmlogit(fit.cluster, effect = "discrete", varlist = "urban2",
-                        at = c(4, 0, 0), se = "KR"))
+                        at = c(4, 0, 0), se = "KR1"))
 ```
 
 ```
 Changes in expected shares from each covariate's minimum to its maximum are
 evaluated at the supplied covariate profile.
 Reference profile: income = 4, urban1 = 0, urban2 = 0
-Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
+Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Outcome Contrast Estimate Std. Error z value Pr(>|z|)
- urban2    home   0 -> 1    0.146     0.0623    2.35   0.0189
- urban2  travel   0 -> 1    0.168     0.0285    5.90 3.56e-09
- urban2   other   0 -> 1   -0.315     0.0783   -4.02 5.74e-05
+ urban2    home   0 -> 1    0.146     0.0663    2.21 0.027218
+ urban2  travel   0 -> 1    0.168     0.0304    5.55 2.87e-08
+ urban2   other   0 -> 1   -0.315     0.0832   -3.78 0.000154
 ```
 
 With `marg.type = "atmean"`, `at` supplies a custom reference profile:
@@ -608,7 +626,7 @@ The values in `at` must follow the order of the non-intercept columns of
 `fit.cluster$x`. An explicit profile is used as supplied; it is not averaged
 again. For multi-level factors or interactions, a change in one design
 column may not represent a valid change in the original variable. Use
-compatible covariate profiles and update all related design columns when
+valid covariate profiles and update all related design columns when
 constructing such comparisons. When differentiating a raw variable that
 also enters through powers or interactions, account for those terms.
 
@@ -690,29 +708,29 @@ values; the package does not multiply them by their observation weights.
 ### Standard errors for partial effects
 
 With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
-method. The default HC0 or clustered CR0 covariance is propagated through
-the exact effect Jacobian by the analytical delta method. Select `"HC"`
-or `"CR"` explicitly to choose either covariance:
+method. The HC1 or CR1 covariance is propagated through the exact effect
+Jacobian by the analytical delta method. To examine observation-level
+inference for a clustered fit, select HC1 explicitly:
 
 ```r
 ame.delta <- effects.fmlogit(fit.cluster, marg.type = "aveacr",
                             varlist = "income", se = TRUE)
-summary(ame.delta, se = "HC")
+summary(ame.delta, se = "HC1")
 ```
 
 ```
 Marginal effects on expected shares are averaged over 100 observations using the
 model weights.
-Standard errors: delta method (HC0)
+Standard errors: delta method (HC1)
 
    Term Outcome Estimate Std. Error z value Pr(>|z|)
- income    home  0.00505    0.00389     1.3    0.195
- income  travel -0.11100    0.00268   -41.4   <2e-16
- income   other  0.10600    0.00312    33.9   <2e-16
+ income    home  0.00505    0.00406    1.24    0.214
+ income  travel -0.11100    0.00280  -39.70   <2e-16
+ income   other  0.10600    0.00325   32.50   <2e-16
 ```
 
 ```r
-summary(fit, se = "CR", cluster = cluster)
+summary(fit, se = "CR1", cluster = cluster)
 ```
 
 ```
@@ -720,28 +738,29 @@ Call:
 (home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
 Baseline: home (coefficients fixed at zero)
-Standard errors: CR0 (20 clusters)
+Standard errors: CR1 (20 clusters)
 
 Coefficients:
                    Estimate Std. Error z value Pr(>|z|)
-travel:(Intercept)   1.1824     0.1710    6.92  4.7e-12 ***
-travel:income       -0.5393     0.0443  -12.17  < 2e-16 ***
-travel:urban1        0.8712     0.2414    3.61  0.00031 ***
-travel:urban2        0.5369     0.1680    3.20  0.00140 **
-other:(Intercept)   -1.0619     0.3620   -2.93  0.00335 **
-other:income         0.4674     0.0927    5.04  4.6e-07 ***
-other:urban1        -0.5965     0.2443   -2.44  0.01464 *
-other:urban2        -1.1348     0.3759   -3.02  0.00254 **
+travel:(Intercept)   1.1824     0.1820    6.50  8.1e-11 ***
+travel:income       -0.5393     0.0472  -11.43  < 2e-16 ***
+travel:urban1        0.8712     0.2569    3.39  0.00069 ***
+travel:urban2        0.5369     0.1788    3.00  0.00268 **
+other:(Intercept)   -1.0619     0.3852   -2.76  0.00584 **
+other:income         0.4674     0.0986    4.74  2.2e-06 ***
+other:urban1        -0.5965     0.2600   -2.29  0.02181 *
+other:urban2        -1.1348     0.4001   -2.84  0.00457 **
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
 <truncated>
 ```
 
-Fitted-model summaries accept `se = "HC"`, `"CR"`, or `"boot"`;
-partial-effect summaries also accept `"KR"`. These overrides return a new
-summary without changing the input object. Replacement cluster identifiers
-can follow either the original or retained rows.
+Fitted-model summaries accept `se = "HC1"`, `"CR1"` or `"boot"`;
+partial-effect summaries also accept `"KR1"`. The unadjusted options
+`"HC0"`, `"CR0"` and `"KR0"` omit the finite-sample multipliers.
+Overrides return a new summary without changing the input object.
+Replacement cluster identifiers can follow either the original or retained rows.
 
 To save a single bootstrap for coefficient and effect inference, use
 `boot = TRUE` in the initial fit. This leaves its selected standard errors
@@ -861,16 +880,18 @@ calculating bootstrap effects from them can display a separate evaluation bar.
 Supplying only `progress` to a summary retains its stored inference.
 
 The first partial-effect examples select the simulation-based **Krinsky–Robb
-method** explicitly with `se = "KR"`. It draws the entire non-baseline
-coefficient vector from an estimated joint normal distribution using
-`vcov(fit)` and recomputes the
-requested effects for each draw using the same fixed observation weights.
+method** explicitly with `se = "KR1"`. It draws the entire non-baseline
+coefficient vector from an estimated joint normal distribution with the HC1
+or CR1 covariance, then recomputes the requested effects for each draw using
+the same fixed observation weights.
 The ordinary sample standard deviation across these equally likely draws
 is the SE. Observation weights apply within each effect calculation;
 they are not weights for the simulation draws.
 
-With the default clustered fit, these draws use the clustered coefficient
-covariance; the coefficient covariance itself is calculated analytically.
+The fitted model supplies the HC or CR family, unless explicit cluster
+identifiers request CR. For a fit using bootstrap inference, cluster
+identifiers select CR1 and their absence selects HC1. KR1 uses the
+corresponding analytical covariance. The examples above use CR1.
 All valid positive semi-definite matrices use their principal symmetric
 square root, avoiding arbitrary eigenvector signs or bases. Using the
 same construction throughout also avoids switching methods near
@@ -911,8 +932,8 @@ valued_change$wtp
 ```
 
 ```
-         Estimate Std. Error   z value     Pr(>|z|)
-income -0.5798445 0.04272393 -13.57189 5.878588e-42
+         Estimate Std. Error   z value    Pr(>|z|)
+income -0.5798445 0.04549052 -12.74649 3.26101e-37
 ```
 
 ```r
@@ -923,10 +944,10 @@ summary(valued_change)
 Marginal effects on the valued aggregate are averaged over 100 observations
 using the model weights.
 Outcome values: home = 0, travel = 10, other = 5
-Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
+Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Estimate Std. Error z value Pr(>|z|)
- income    -0.58     0.0427   -13.6   <2e-16
+ income    -0.58     0.0455   -12.7   <2e-16
 ```
 
 ```r
@@ -989,10 +1010,10 @@ beta0
 ```
 
 ```
-travel:(Intercept)      travel:income      travel:urban1      travel:urban2 
-         1.1263563         -0.5218126          0.8755059          0.5481588 
- other:(Intercept)       other:income       other:urban1       other:urban2 
-        -1.0297095          0.4611341         -0.6481316         -1.1237663  
+travel:(Intercept)      travel:income      travel:urban1      travel:urban2
+         1.1263563         -0.5218126          0.8755059          0.5481588
+ other:(Intercept)       other:income       other:urban1       other:urban2
+        -1.0297095          0.4611341         -0.6481316         -1.1237663
 ```
 
 ## Practical concerns
@@ -1059,6 +1080,10 @@ both is an error. See [NEWS.md](NEWS.md) for other changes to arguments and
 stored results.
 
 ## References
+
+- **Cameron, A. C., and Miller, D. L. (2015).**
+  [A practitioner's guide to cluster-robust inference](https://doi.org/10.3368/jhr.50.2.317).
+  *Journal of Human Resources*, 50(2), 317--372.
 
 - **Mullahy, J. (2015).** [Multivariate fractional regression estimation of
   econometric share models](https://doi.org/10.1515/jem-2012-0006).

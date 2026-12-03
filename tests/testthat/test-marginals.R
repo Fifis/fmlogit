@@ -17,7 +17,7 @@ simulatedMargins <- function(N = 300L, J = 3L, seed = 1L) {
     as.numeric(rmultinom(1L, size = 25L, prob = p[i, ]))/25
   }, numeric(J)))
   colnames(y) <- colnames(p)
-  fmlogit(y, x, method = "BHHH", print.level = 0L)
+  fmlogit(y, x, se = "HC0", method = "BHHH", print.level = 0L)
 }
 
 test_that("Marginal effects equal numerical derivatives of predicted shares", {
@@ -116,7 +116,7 @@ test_that("Baseline effect uncertainty includes covariance between outcome slope
     object$vcov.full[slopes, slopes] <- sigma^2*matrix(c(1, rho, rho, 1), nrow = 2L)
     expected <- sigma*p.at[1L]*sqrt(p.at[2L]^2 + p.at[3L]^2 + 2*rho*p.at[2L]*p.at[3L])
 
-    result <- effects.fmlogit(object, varlist = "income", at = c(0, 0), se = "KR", R = 100L)
+    result <- effects.fmlogit(object, varlist = "income", at = c(0, 0), se = "KR0", R = 100L)
     # Allow Monte Carlo error, while checking independent and correlated slopes.
     expect_lt(abs(result$se[1L, 1L]/expected - 1), 0.5)
   }
@@ -151,7 +151,7 @@ test_that("Krinsky-Robb standard errors agree with the delta method", {
       expected <- sqrt(diag(gradient %*% object$vcov.full %*% t(gradient)))
 
       result <- effects.fmlogit(object, effect = effect, marg.type = marg.type,
-                                varlist = "income", at = at, se = "KR", R = 100L)
+                                varlist = "income", at = at, se = "KR0", R = 100L)
       expect_lt(max(abs(as.numeric(result$se)/expected - 1)), 0.5)
     }
   }
@@ -159,24 +159,24 @@ test_that("Krinsky-Robb standard errors agree with the delta method", {
 
 test_that("Krinsky-Robb simulations are reproducible", {
   object <- simulatedMargins(N = 300L, seed = 1)
-  a <- effects.fmlogit(object, se = "KR", R = 10)
-  b <- effects.fmlogit(object, se = "KR", R = 10)
+  a <- effects.fmlogit(object, se = "KR0", R = 10)
+  b <- effects.fmlogit(object, se = "KR0", R = 10)
   expect_identical(a, b)
 
   # The global RNG state must be restored
   set.seed(123)
   old.seed <- .Random.seed
-  invisible(effects.fmlogit(object, se = "KR"))
+  invisible(effects.fmlogit(object, se = "KR0"))
   expect_identical(.Random.seed, old.seed)
 
-  a <- effects.fmlogit(object, se = "KR", seed = 1, R = 10)
-  b <- effects.fmlogit(object, se = "KR", seed = 2, R = 10)
+  a <- effects.fmlogit(object, se = "KR0", seed = 1, R = 10)
+  b <- effects.fmlogit(object, se = "KR0", seed = 2, R = 10)
   expect_identical(a$effects, b$effects)
   expect_false(identical(a$se, b$se))
 
   set.seed(123)
-  a <- effects.fmlogit(object, se = "KR", seed = NULL, R = 10)
+  a <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 10)
   set.seed(123)
-  b <- effects.fmlogit(object, se = "KR", seed = NULL, R = 10)
+  b <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 10)
   expect_identical(a, b)
 })

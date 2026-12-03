@@ -27,7 +27,7 @@ modelFormula <- function(y, x) {
 #' sim <- simulatedShares(N = 100, J = 3, K = 3)
 #' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
 #' fit
-#' margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC")
+#' margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC1")
 #' margins
 #' values <- c(100, 200, 300)
 #' wtp(margins, wtp.vec = values)
@@ -47,21 +47,22 @@ print.fmlogit.margins <- function(x, digits = 3L, ...) {
 
 # Coefficients and effects share the same inference metadata.
 printInference <- function(info, margins = FALSE) {
-  method <- switch(info$method, HC = "HC0", CR = "CR0", KR = "Krinsky-Robb",
-                    boot = "bootstrap", none = "not computed")
+  method <- switch(info$method, boot = "bootstrap", none = "not computed", info$method)
+  if (info$method %in% c("KR0", "KR1")) method <- paste("Krinsky-Robb", info$method)
+  if (identical(info$method, "KR")) method <- "Krinsky-Robb"
   details <- character()
-  if (margins && info$method %in% c("HC", "CR")) {
+  if (margins && info$method %in% c("HC0", "HC1", "CR0", "CR1")) {
     details <- method
     method <- "delta method"
   }
-  if (info$method == "CR") details <- c(details, paste(info$clusters, "clusters"))
-  if (info$method == "KR") {
+  if (info$method %in% c("CR0", "CR1")) details <- c(details, paste(info$clusters, "clusters"))
+  if (info$method %in% c("KR0", "KR1", "KR")) {
     if (!is.null(info$R)) details <- paste(info$R, "draws")
-    covariance <- if (!is.null(info$coefficient.method)) {
-      switch(info$coefficient.method, HC = "HC0", CR = "CR0", boot = "bootstrap")
-    }
+    covariance <- info$coefficient.method
     if (length(covariance)) details <- c(details, paste(covariance, "coefficient covariance"))
-    if (identical(info$coefficient.method, "CR")) details <- c(details, paste(info$clusters, "clusters"))
+    if (isTRUE(info$coefficient.method %in% c("CR0", "CR1"))) {
+      details <- c(details, paste(info$clusters, "clusters"))
+    }
   }
   if (info$method == "boot") {
     replications <- info$replications
