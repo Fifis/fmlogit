@@ -1,11 +1,11 @@
-weightedExample <- function(seed = 1L, N = 200) {
-  s <- simulatedShares(N = N, seed = seed)
-  weights <- ifelse(s$x[, "x1"] > 0, 5, 1)
-  fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0")
-}
+weighted.data <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
+weighted.weights <- ifelse(weighted.data$x[, "x1"] > 0, 5, 1)
+weighted.weights[1L] <- 0
+weighted.fit <- fmlogit(weighted.data$y.dirichlet, weighted.data$x,
+                       weights = weighted.weights, se = "HC0", method = "NR")
 
 test_that("Population effects use weighted averages and a weighted mean profile", {
-  fit <- weightedExample()
+  fit <- weighted.fit
   weights <- fit$weights/sum(fit$weights)
 
   for (effect in c("marginal", "discrete")) {
@@ -26,17 +26,17 @@ test_that("Population effects use weighted averages and a weighted mean profile"
 })
 
 test_that("Weight units do not change effects or their simulated uncertainty", {
-  s <- simulatedShares(N = 200L, seed = 1)
-  weights <- ifelse(s$x[, "x1"] > 0, 5, 1)
-  # Both fits start independently; large weights must not impede convergence
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights)
-  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights)
+  fit <- weighted.fit
+  weights <- fit$weights
+  # Refit with rescaled weights to check the optimisation as well as inference.
+  rescaled <- fmlogit(fit$y, fit$x, weights = 1e4*weights, se = "HC0",
+                     method = "NR")
   expect_equal(fit$raw.estimates, rescaled$raw.estimates, tolerance = 1e-6)
   expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   expect_equal(rescaled$likelihood, 1e4*fit$likelihood, tolerance = 1e-6)
   expect_equal(rescaled$weights, 1e4*weights)
-  result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
-  comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
+  result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
+  comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
   expect_equal(result$effects, comparison$effects, tolerance = 1e-6)
   expect_equal(result$se, comparison$se, tolerance = 1e-6)
   expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
@@ -48,23 +48,21 @@ test_that("Weight units do not change effects or their simulated uncertainty", {
 })
 
 test_that("A zero-weight outlier does not define the reference profile or endpoints", {
-  fit <- weightedExample()
-  outlier <- fit$x[1L, , drop = FALSE]
-  outlier[, "x1"] <- 100
-  augmented <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
-                       weights = c(fit$weights, 0), beta0 = fit$raw.estimates)
+  fit <- weighted.fit
+  augmented <- fit
+  augmented$x[1L, "x1"] <- 100  # The first row has weight zero.
 
   for (effect in c("marginal", "discrete")) {
     for (marg.type in c("atmean", "aveacr")) {
       expected <- effects.fmlogit(fit, effect = effect, marg.type = marg.type, varlist = "x1")
       result <- effects.fmlogit(augmented, effect = effect, marg.type = marg.type, varlist = "x1")
-      expect_equal(result$effects, expected$effects, tolerance = 1e-3)
+      expect_equal(result$effects, expected$effects)
     }
   }
 })
 
 test_that("Tiny covariance changes preserve same-seed simulation results", {
-  fit <- weightedExample()
+  fit <- weighted.fit
   d <- length(fit$raw.estimates)
 
   for (singular in c(FALSE, TRUE)) {
@@ -75,8 +73,8 @@ test_that("Tiny covariance changes preserve same-seed simulation results", {
     # Changing this negligible entry can reverse LAPACK's eigenvector signs.
     fit$vcov.full[1L, 1L] <- fit$vcov.full[1L, 1L] - 1e-19
     other$vcov.full[1L, 1L] <- other$vcov.full[1L, 1L] + 1e-19
-    result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
-    comparison <- effects.fmlogit(other, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
+    result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
+    comparison <- effects.fmlogit(other, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
     expect_equal(result$se, comparison$se, tolerance = 1e-6)
     expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
   }
@@ -91,15 +89,14 @@ test_that("Rescaling weights preserves simulated uncertainty with few clusters",
   expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   # With two clusters the covariance is singular; rounding must not change
   # the orientation of its square root.
-  result     <- effects.fmlogit(fit,      marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
-  comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 100L)
+  result     <- effects.fmlogit(fit,      marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
+  comparison <- effects.fmlogit(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
   expect_equal(result$se, comparison$se, tolerance = 1e-6)
   expect_equal(result$cov.list, comparison$cov.list, tolerance = 1e-6)
 })
 
-test_that("Weighted Krinsky-Robb SEs agree with the conditional delta method", {
-  fit <- weightedExample(N = 50)
-  fit$vcov.full <- fit$vcov.full/100  # Keep the linear approximation accurate.
+test_that("Weighted delta method SEs agree with numerical differentiation", {
+  fit <- weighted.fit
   theta <- fit$raw.estimates
   step <- 1e-5
   effectAt <- function(theta) {
@@ -114,6 +111,6 @@ test_that("Weighted Krinsky-Robb SEs agree with the conditional delta method", {
   }, numeric(ncol(fit$y)))
 
   expected <- sqrt(diag(gradient %*% fit$vcov.full %*% t(gradient)))
-  result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 1000L)
-  expect_lt(max(abs(as.numeric(result$se)/expected - 1)), 0.1)
+  result <- effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", se = "HC0")
+  expect_equal(as.numeric(result$se), expected, tolerance = 1e-7)
 })

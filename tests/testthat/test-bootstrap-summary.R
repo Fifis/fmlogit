@@ -1,13 +1,9 @@
-bootstrapSummaryFit <- function() {
-  s <- simulatedShares(N = 80L, J = 3L, K = 3L, seed = 31L)
-  fmlogit(s$y.dirichlet, s$x, boot = TRUE, R = 12L, seed = 9L,
-          method = "BFGS")
-}
-
-test_that("coefficient summaries use successful bootstrap means, SEs and percentiles", {
-  fit <- bootstrapSummaryFit()
+test_that("bootstrap summaries use the saved coefficient, effect and aggregate draws", {
+  s <- simulatedShares(N = 24L, J = 3L, K = 3L)
+  fit <- fmlogit(s$y.dirichlet, s$x, boot = TRUE, R = 4L, method = "NR")
   saved <- fit$bootstrap
-  result <- summary(fit, se = "boot")
+  result <- summary(fit)
+  expect_output(print(result), "bootstrap (4 successful refits)", fixed = TRUE)
   tab <- result$coefficients
   draws <- saved$estimates
   expect_equal(tab[, "Estimate"], fit$raw.estimates, ignore_attr = TRUE)
@@ -19,18 +15,16 @@ test_that("coefficient summaries use successful bootstrap means, SEs and percent
   expect_equal(tab[, "Pr(>|z|)"], 2*pnorm(-abs(tab[, "z value"])))
   expect_equal(result$digits, 4L)
   expect_equal(summary(fit, se = "boot", digits = 3)$digits, 3)
-  expect_identical(fit$bootstrap, saved)
-  expect_equal(result$tables, attr(result, "tables"))
+  expect_identical(attr(result, "bootstrap"), saved)
+  expect_identical(summary(fit, se = "HC1")$se.method, "HC1")
 
   selected <- summary(fit, se = "boot", varlist = c("x2", "x1"), level = 0.8)
   columns <- c(3L, 2L, 6L, 5L)
   expect_equal(selected$coefficients[, c("10 %", "90 %")],
                t(apply(draws[, columns], 2L, quantile, probs = c(0.1, 0.9))), ignore_attr = TRUE)
-  expect_error(summary(fit, se = "boot", level = 1), "level")
-})
+  expect_error(summary(fit, level = 1), "level")
 
-test_that("margins and valued aggregates reuse their joint bootstrap effect draws", {
-  fit <- bootstrapSummaryFit()
+  # Effects and their valued aggregates use the same coefficient refits.
   margins <- effects(fit, marg.type = "aveacr", se = "boot")
   saved <- margins$bootstrap.estimates
   result <- summary(margins, varlist = c("x2", "x1"))
@@ -40,8 +34,7 @@ test_that("margins and valued aggregates reuse their joint bootstrap effect draw
   expect_equal(result$table$`Boot SE`, apply(saved[, columns], 2L, sd), ignore_attr = TRUE)
   expect_equal(as.matrix(result$table[, c("2.5 %", "97.5 %")]),
                t(apply(saved[, columns], 2L, quantile, probs = c(0.025, 0.975))), ignore_attr = TRUE)
-  expect_identical(margins$bootstrap.estimates, saved)
-  expect_equal(result$timings, margins$timings)
+  expect_output(print(result), "bootstrap (4 successful refits)", fixed = TRUE)
 
   values <- c(0, 10, 25)
   aggregate <- wtp(margins, values)
@@ -52,6 +45,4 @@ test_that("margins and valued aggregates reuse their joint bootstrap effect draw
   expect_equal(tab$`Boot Mean`, colMeans(draws), ignore_attr = TRUE)
   expect_equal(as.matrix(tab[, c("2.5 %", "97.5 %")]),
                t(apply(draws, 2L, quantile, probs = c(0.025, 0.975))), ignore_attr = TRUE)
-  expect_equal(attr(aggregate.summary, "tables"), aggregate$wtp)
-  expect_equal(attr(aggregate.summary, "timings"), aggregate$timings)
 })

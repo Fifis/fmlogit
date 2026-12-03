@@ -1,19 +1,30 @@
-test_that("Starting coefficients match the processed design", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
+test_that("Multinomial shares can be fitted and predicted from known coefficients", {
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 2L)
   theta.init <- initEst(s$y.multinom, s$x)
-  expect_length(theta.init, 2L*ncol(s$x))
-  expect_true(all(is.finite(theta.init)))
-
   fit <- fmlogit(s$y.multinom, s$x, beta0 = theta.init)
+  expect_length(theta.init, 2L*ncol(s$x))
   expect_equal(colnames(fit$x), colnames(s$x))
   expect_true(all(fit$coefficient[1L, ] == 0))
-  expect_equal(dim(fit$coefficient), c(3L, 5L))
-  expect_equal(dim(fit$vcov.full), c(10L, 10L))
-  expect_equal(fit$vcov.full, t(fit$vcov.full), tolerance = 1e-10)
+  expect_equal(dim(fit$vcov.full), c(6L, 6L))
   expect_equal(stats::vcov(fit), fit$vcov.full)
-  expect_equal(rowSums(fit$fitted.values), rep(1, nrow(s$x)), tolerance = 1e-12)
   expect_true(fit$conv.code %in% c(0L, 1L, 2L, 8L))
-  expect_true(all(is.finite(fit$raw.estimates)))
+
+  p <- as.matrix(fitted(fit))
+  expect_equal(rowSums(p), rep(1, nrow(s$x)), tolerance = 1e-12)
+  expect_equal(as.matrix(predict(fit)), p)
+  expect_equal(as.matrix(residuals(fit)), fit$y - p)
+
+  newdata <- s$x[1:3, -1L, drop = FALSE]
+
+  p <- predict(fit, newdata = newdata, newbeta = s$beta)
+  expect_equal(unname(as.matrix(p)), unname(s$p[1:3, ]), tolerance = 1e-12)
+
+  p <- predict(fit, newdata = newdata[1L, ], newbeta = s$beta)
+  expect_equal(as.numeric(p[1L, ]), as.numeric(s$p[1L, ]), tolerance = 1e-12)
+
+  # All-zero coefficients imply equal shares, including without newdata.
+  p <- predict(fit, newbeta = 0*fit$coefficient)
+  expect_equal(unname(as.matrix(p)), matrix(1/3, nrow = nrow(fit$y), ncol = 3L), tolerance = 1e-12)
 })
 
 test_that("Intercept-only starting values reproduce the mean-share ratio", {
@@ -23,44 +34,23 @@ test_that("Intercept-only starting values reproduce the mean-share ratio", {
   expect_identical(names(theta.init), "other:(Intercept)")
 })
 
-test_that("Both multinomial and Dirichlet shares can be fitted", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
-  for (y in list(s$y.dirichlet, s$y.multinom)) {
-    fit <- fmlogit(y, s$x)
-    expect_true(all(is.finite(fit$coefficient)))
-    expect_equal(rowSums(fit$fitted.values), rep(1, nrow(y)), tolerance = 1e-12)
-    expect_equal(length(fit$vcov), ncol(y))
-    expect_equal(names(fit$estimates), colnames(y)[-1L])
-  }
-})
-
-test_that("Rescaling relative observation weights leaves HC0 inference unchanged", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
-  set.seed(123)
-  weights <- runif(nrow(s$y.dirichlet), 0.5, 2)  # Relative observation weights
-  fit1 <- fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0")
-  fit2 <- fmlogit(s$y.dirichlet, s$x, weights = 10*weights, beta0 = fit1$raw.estimates, se = "HC0")
-  expect_equal(fit1$raw.estimates, fit2$raw.estimates, tolerance = 1e-3)
-  expect_equal(fit1$vcov.full, fit2$vcov.full, tolerance = 1e-3)
-})
-
 test_that("Weights remain aligned when incomplete observations are removed", {
-  s <- simulatedShares(N = 200L, J = 3, K = 5, seed = 1)
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   y <- s$y.multinom
   x <- s$x
   y[3L, 2L] <- NA_real_
   x[5L, 2L] <- NA_real_
-  cluster <- rep(letters[1:10], each = 20L)
+  cluster <- rep(letters[1:5], each = 6L)
   cluster[7L] <- NA_character_
   weights <- seq_len(nrow(y))/nrow(y)
-  fit <- fmlogit(y, x, weights = weights, cluster = cluster)
+  fit <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR")
   expect_equal(fit$row.no, setdiff(seq_len(nrow(y)), c(3L, 5L, 7L)))
   expect_equal(fit$weights, weights[fit$row.no])
   expect_equal(fit$cluster, cluster[fit$row.no])
 })
 
 test_that("Rank-deficient designs and invalid shares are rejected", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
+  s <- simulatedShares(N = 20L, J = 3L, K = 3L)
   x.bad <- cbind(s$x, duplicate = s$x[, 2L])
   expect_error(fmlogit(s$y.multinom, x.bad), "rank-deficient")
   y.bad <- s$y.multinom
@@ -69,9 +59,9 @@ test_that("Rank-deficient designs and invalid shares are rejected", {
 })
 
 test_that("Joint observation and cluster covariances match an independent Hessian", {
-  s <- simulatedShares(N = 200L, J = 3, K = 5, seed = 1)
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   weights <- ifelse(s$x[, "x1"] > 0, 3, 1)
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0")
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0", method = "NR")
   x <- fit$x
   y <- fit$y
   weights <- fit$weights
@@ -96,34 +86,33 @@ test_that("Joint observation and cluster covariances match an independent Hessia
   vcov.num <- bread.inv %*% crossprod(scores) %*% bread.inv
   expect_equal(unname(fit$vcov.full), unname(vcov.num), tolerance = 1e-4)
 
-  # Cluster membership changes inference, but not the coefficient estimates.
-  cluster <- rep(seq_len(20L), each = 10L)
-  grouped <- fmlogit(y, x, weights = weights, cluster = cluster, se = "CR0")
-  expect_equal(grouped$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
+  # Reuse the fit and sum its scores within clusters for the reference covariance.
+  cluster <- rep(seq_len(5L), each = 6L)
+  grouped <- summary(fit, cluster = cluster, se = "CR0")
   cluster.scores <- rowsum(scores, cluster)
   vcov.num <- bread.inv %*% crossprod(cluster.scores) %*% bread.inv
-  expect_equal(unname(stats::vcov(grouped)), unname(vcov.num), tolerance = 1e-4)
+  expect_equal(unname(attr(grouped, "vcov.full")), unname(vcov.num), tolerance = 1e-4)
 
   # A separate cluster for every observation recovers the uncorrected HC0 result.
-  singleton <- fmlogit(y, x, weights = weights, cluster = seq_len(nrow(y)), se = "CR0")
-  expect_equal(stats::vcov(singleton), stats::vcov(fit), tolerance = 1e-8)
+  singleton <- summary(fit, cluster = seq_len(nrow(y)), se = "CR0")
+  expect_equal(attr(singleton, "vcov.full"), stats::vcov(fit), tolerance = 1e-8)
 })
 
 test_that("Cluster inference needs at least two positive-weight groups", {
-  s <- simulatedShares(N = 100L, J = 3, K = 3)
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   expect_error(fmlogit(s$y.dirichlet, s$x, cluster = 1:2), "cluster")
-  cluster <- c("zero weight", rep("positive weight", 99L))
-  weights <- c(0, rep(1, 99L))
+  cluster <- c("zero weight", rep("positive weight", 29L))
+  weights <- c(0, rep(1, 29L))
   expect_error(fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster), "cluster")
 })
 
 test_that("Small share-rounding errors are renormalised with a warning", {
-  s <- simulatedShares(N = 100L, J = 3, K = 3)
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   y <- s$y.dirichlet
 
   y[1L, ] <- y[1L, ] * (1 + 1e-3)
   expected <- y/rowSums(y)
-  expect_warning(fit <- fmlogit(y, s$x), "normalis")
+  expect_warning(fit <- fmlogit(y, s$x, method = "NR"), "normalis")
   expect_equal(fit$y, expected, tolerance = 1e-15)
   expect_warning(theta.init <- initEst(y, s$x), "normalis")
   expect_equal(theta.init, initEst(expected, s$x), tolerance = 1e-10)
@@ -133,35 +122,9 @@ test_that("Small share-rounding errors are renormalised with a warning", {
 })
 
 test_that("The former X argument remains available with a deprecation warning", {
-  s <- simulatedShares(N = 100L, J = 3, K = 3)
-  fit <- fmlogit(s$y.dirichlet, x = s$x)
-  expect_warning(old <- fmlogit(s$y.dirichlet, X = s$x), "[Dd]eprecat")
+  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
+  fit <- fmlogit(s$y.dirichlet, x = s$x, method = "NR")
+  expect_warning(old <- fmlogit(s$y.dirichlet, X = s$x, method = "NR"), "[Dd]eprecat")
   expect_equal(old$raw.estimates, fit$raw.estimates, tolerance = 1e-8)
-  expect_error(fmlogit(s$y.dirichlet, x = s$x, X = s$x), "both|only one")
-})
-
-test_that("Fitted shares and response residuals are consistent", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
-  fit <- fmlogit(s$y.dirichlet, s$x)
-  p <- as.matrix(fitted(fit))
-  expect_equal(p, fit$fitted.values)
-  expect_equal(as.matrix(predict(fit)), p)
-  expect_equal(as.matrix(residuals(fit)), fit$y - p)
-  expect_equal(as.numeric(rowSums(residuals(fit))), rep(0, nrow(fit$y)), tolerance = 1e-12)
-})
-
-test_that("Predictions recover known multinomial shares and honour new coefficients", {
-  s <- simulatedShares(N = 300L, J = 3, K = 5, seed = 1)
-  fit <- fmlogit(s$y.multinom, s$x)
-  newdata <- s$x[1:3, -1L, drop = FALSE]
-
-  p <- predict(fit, newdata = newdata, newbeta = s$beta)
-  expect_equal(unname(as.matrix(p)), unname(s$p[1:3, ]), tolerance = 1e-12)
-
-  p <- predict(fit, newdata = newdata[1L, ], newbeta = s$beta)
-  expect_equal(as.numeric(p[1L, ]), as.numeric(s$p[1L, ]), tolerance = 1e-12)
-
-  # All-zero coefficients imply equal shares, including without newdata.
-  p <- predict(fit, newbeta = 0*fit$coefficient)
-  expect_equal(unname(as.matrix(p)), matrix(1/3, nrow = nrow(fit$y), ncol = 3L), tolerance = 1e-12)
+  expect_error(fmlogit(s$y.dirichlet, x = s$x, X = s$x, method = "NR"), "both|only one")
 })

@@ -68,7 +68,7 @@ xnames <- c("minorityleft", "noleft", "houseval", "popdens")
 y <- as.matrix(citybudget[, ynames])
 x <- citybudget[, xnames]
 
-fit <- fmlogit(y, x, method = "BFGS", reltol = 1e-10, se = "HC1")
+fit <- fmlogit(y, x, method = "NR", se = "HC1")
 fit$count["Obs"]  # Published Stata value: 392.
 fit$likelihood    # Published Stata value: -673.12025.
 

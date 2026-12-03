@@ -228,6 +228,7 @@ The covariance is the ordinary sample covariance of the successful coefficient
 vectors. Summary methods can select another inference method without changing
 the fitted object. Supplying \code{boot = TRUE} saves the refits for reuse in
 coefficient and marginal-effect summaries, avoiding repeated optimisation.
+A fitted-model summary uses these saved refits by default.
 Bootstrap summaries add the bootstrap mean, bootstrap SE and percentile
 confidence limits to the original estimate and normal Wald test. The limits
 are empirical quantiles of successful refits, with their confidence level
@@ -268,7 +269,7 @@ and refitting work, including elapsed parallel work. Saved refits retain
 their original timing when reused.
 }
 \examples{
-sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
+sim <- simulatedShares(N = 40, J = 3, K = 3, seed = 1)
 
 # Dirichlet shares: default BHHH optimiser and equal weights
 fit <- fmlogit(sim$y.dirichlet, sim$x)
@@ -289,24 +290,23 @@ y <- sim$y.multinom[cluster, ]
 x <- sim$x[cluster, ]
 w <- weights[cluster]
 
-# Weighted estimation with HC1 and CR1 standard errors
-fit.hc <- fmlogit(y, x, weights = w, se = "HC1")
-fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1")
-
-# Compare standard errors
-se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
-            CR1 = sqrt(diag(vcov(fit.cr))))
+# Compare HC1 and CR1 standard errors from the same fit
+fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, method = "NR")
+v.hc <- attr(summary(fit.cr, se = "HC1"), "vcov.full")
+se <- cbind(HC1 = sqrt(diag(v.hc)), CR1 = sqrt(diag(vcov(fit.cr))))
 round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 
 # Save one bootstrap for use by both coefficient and effects summaries
-fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49)
-summary(fit.b, se = "boot")
+# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10)
+summary(fit.b)
 ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
-summary(ame, se = "HC1")
+summary(ame)
 
 # Parallel bootstrap, including on Windows
 \dontrun{
-fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
+# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10,
                  parallel = "snow", ncpus = 2, progress = TRUE)
 }
 }

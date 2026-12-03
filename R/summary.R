@@ -28,7 +28,8 @@
 #'   summaries also accept \code{"KR1"}, \code{TRUE}, or \code{FALSE}.
 #'   The options \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit
 #'   finite-sample adjustments.
-#'   The default, \code{NULL}, retains the stored inference.
+#'   The default, \code{NULL}, uses saved bootstrap refits for a fitted model
+#'   when available and retains the stored inference otherwise.
 #' @param cluster Optional cluster identifiers for replacement inference.
 #' @param R Number of bootstrap replications or Krinsky-Robb draws.
 #' @param seed Integer simulation seed, or \code{NULL} to use the current RNG state.
@@ -38,7 +39,7 @@
 #' @param cl Optional cluster for \code{parallel = "snow"}.
 #' @param progress Show percentage progress when bootstrap work is requested?
 #'   Defaults to \code{interactive()}; use \code{TRUE} in scripts or
-#'   \code{FALSE} to suppress the bars. This argument alone retains stored inference.
+#'   \code{FALSE} to suppress the bars. This argument alone leaves the default inference in place.
 #' @param level Confidence level for two-sided bootstrap percentile intervals;
 #'   defaults to \code{0.95}. Must lie strictly between zero and one.
 #' @param ... Further arguments passed to the corresponding table-printing
@@ -115,7 +116,8 @@
 #' the description, supplied values, profile, contrasts and inference details.
 #' Printing the aggregate object directly gives the same compact display.
 #'
-#' By default, standard errors use the inference stored in the input object.
+#' Fitted-model summaries use saved bootstrap refits by default when available.
+#' Other summaries default to the inference stored in the input object.
 #' Coefficient summaries can select HC1, cluster-robust CR1, or bootstrap
 #' inference. Margins summaries propagate these covariance choices by the
 #' analytical delta method; KR1 instead simulates from the corresponding
@@ -195,7 +197,7 @@
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
 #' y <- cbind(base = 0.3 + 0.05*x$income,
 #'            other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x)
+#' fit <- fmlogit(y, x, method = "NR")
 #' summary(fit)
 #' margins <- effects.fmlogit(fit)
 #' summary(margins, list = FALSE)
@@ -204,8 +206,8 @@
 #' @export summary.fmlogit
 #' @exportS3Method
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 #'
 #' # Structured coefficient summary and numeric results
 #' summary(fit)
@@ -217,7 +219,7 @@
 #'         digits = 4, list = FALSE, add.info = FALSE)
 #'
 #' # Summarise average marginal effects
-#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 #' summary(ame)
 #' summary(ame)$table
 #' summary(ame, varlist = "x1", digits = 4, list = FALSE)

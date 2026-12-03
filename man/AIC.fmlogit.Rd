@@ -32,8 +32,8 @@ the same response, observations, and weight scale.
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))
 y <- cbind(base = 0.3 + 0.05*x$income, other = 0.7 - 0.05*x$income)
-fit <- fmlogit(y, x)
-null <- fmlogit(y, matrix(1, nrow(y), 1))
+fit <- fmlogit(y, x, method = "NR")
+null <- fmlogit(y, matrix(1, nrow(y), 1), method = "NR")
 AIC(fit)
 AIC(null, fit)
 }

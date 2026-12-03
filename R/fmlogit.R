@@ -45,7 +45,7 @@
 #'
 #' @export
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3)
 #' y <- sim$y.dirichlet
 #' x <- sim$x
 #'
@@ -58,7 +58,7 @@
 #' beta0.w <- initEst(y, x, weights = weights)
 #'
 #' # Estimate the joint model using the supplied starting values
-#' fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w)
+#' fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w, method = "NR")
 #' summary(fit)
 initEst <- function(y, x, weights = NULL) {
   y <- as.matrix(y)
@@ -286,6 +286,7 @@ initEst <- function(y, x, weights = NULL) {
 #' vectors. Summary methods can select another inference method without changing
 #' the fitted object. Supplying `boot = TRUE` saves the refits for reuse in
 #' coefficient and marginal-effect summaries, avoiding repeated optimisation.
+#' A fitted-model summary uses these saved refits by default.
 #' Bootstrap summaries add the bootstrap mean, bootstrap SE and percentile
 #' confidence limits to the original estimate and normal Wald test. The limits
 #' are empirical quantiles of successful refits, with their confidence level
@@ -355,7 +356,7 @@ initEst <- function(y, x, weights = NULL) {
 #'
 #' @export
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3, seed = 1)
 #'
 #' # Dirichlet shares: default BHHH optimiser and equal weights
 #' fit <- fmlogit(sim$y.dirichlet, sim$x)
@@ -376,24 +377,23 @@ initEst <- function(y, x, weights = NULL) {
 #' x <- sim$x[cluster, ]
 #' w <- weights[cluster]
 #'
-#' # Weighted estimation with HC1 and CR1 standard errors
-#' fit.hc <- fmlogit(y, x, weights = w, se = "HC1")
-#' fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1")
-#'
-#' # Compare standard errors
-#' se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
-#'             CR1 = sqrt(diag(vcov(fit.cr))))
+#' # Compare HC1 and CR1 standard errors from the same fit
+#' fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, method = "NR")
+#' v.hc <- attr(summary(fit.cr, se = "HC1"), "vcov.full")
+#' se <- cbind(HC1 = sqrt(diag(v.hc)), CR1 = sqrt(diag(vcov(fit.cr))))
 #' round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 #'
 #' # Save one bootstrap for use by both coefficient and effects summaries
-#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49)
-#' summary(fit.b, se = "boot")
+#' # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10)
+#' summary(fit.b)
 #' ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
-#' summary(ame, se = "HC1")
+#' summary(ame)
 #'
 #' # Parallel bootstrap, including on Windows
 #' \dontrun{
-#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
+#' # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10,
 #'                  parallel = "snow", ncpus = 2, progress = TRUE)
 #' }
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
@@ -581,8 +581,8 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 #'   baseline coefficients and retaining covariance blocks between outcomes.
 #' @export
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 #'
 #' # Full joint coefficient covariance matrix
 #' V <- vcov(fit)
@@ -614,8 +614,8 @@ vcov.fmlogit <- function(object, ...) {
 #' @examples
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
 #' y <- cbind(base = 0.3 + 0.05*x$income, other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x)
-#' null <- fmlogit(y, matrix(1, nrow(y), 1))
+#' fit <- fmlogit(y, x, method = "NR")
+#' null <- fmlogit(y, matrix(1, nrow(y), 1), method = "NR")
 #' AIC(fit)
 #' AIC(null, fit)
 AIC.fmlogit <- function(object, ..., k = 2) {

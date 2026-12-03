@@ -4,7 +4,7 @@ test_that("The packaged citybudget data reproduce the published Stata reference"
   ynames <- c("governing", "safety", "education", "recreation", "social", "urbanplanning")
   xnames <- c("minorityleft", "noleft", "houseval", "popdens")
   fit <- fmlogit(citybudget[, ynames], citybudget[, xnames],
-                  method = "BFGS", reltol = 1e-10)
+                  method = "NR", reltol = 1e-10)
   expect_equal(unname(fit$count["Obs"]), 392)
   expect_identical(fit$baseline, "governing")
   expect_lt(abs(fit$likelihood + 673.12025), 1e-5)

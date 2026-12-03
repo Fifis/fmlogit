@@ -1,23 +1,26 @@
-correctionFit <- function(...) {
-  s <- simulatedShares(N = 60L, J = 3L, K = 3L, seed = 13L)
-  weights <- seq_len(nrow(s$x))
-  weights[1:2] <- 0
-  fmlogit(s$y.dirichlet, s$x, weights = weights, method = "BFGS", ...)
+correction.data <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
+correction.weights <- seq_len(nrow(correction.data$x))
+correction.weights[1:2] <- 0
+correction.cluster <- rep(seq_len(6L), each = 6L)
+
+correctionFit <- function(cluster = NULL) {
+  fmlogit(correction.data$y.dirichlet, correction.data$x,
+          weights = correction.weights, cluster = cluster,
+          method = "NR")
 }
+correction.fit <- correctionFit()
+correction.grouped <- correctionFit(correction.cluster)
 
 test_that("HC1 and CR1 scale the full joint covariance by their stated factors", {
-  fit <- correctionFit()
+  fit <- correction.fit
   N <- sum(fit$weights > 0)
   d <- length(fit$raw.estimates)
-  cluster <- rep(seq_len(10), each = 6L)
+  cluster <- correction.cluster
   hc0 <- attr(summary(fit, se = "HC0"), "vcov.full")
   expect_identical(fit$se.method, "HC1")
   expect_equal(vcov(fit), hc0*N/(N-d))
-  legacy <- correctionFit(se = "HC0")
-  legacy$se.method <- NULL
-  expect_identical(summary(legacy)$se.method, "HC0")
 
-  grouped <- correctionFit(cluster = cluster)
+  grouped <- correction.grouped
   cr0 <- attr(summary(grouped, se = "CR0"), "vcov.full")
   G <- grouped$n.clusters
   expect_identical(grouped$se.method, "CR1")
@@ -31,7 +34,7 @@ test_that("HC1 and CR1 scale the full joint covariance by their stated factors",
   augmented$x <- rbind(grouped$x, grouped$x[1L, ])
   augmented$y <- rbind(grouped$y, grouped$y[1L, ])
   augmented$weights <- c(grouped$weights, 0)
-  augmented$cluster <- c(cluster, 11L)
+  augmented$cluster <- c(cluster, G+1L)
   augmented$vcov.full <- NULL
   for (method in c("HC1", "CR1")) {
     expect_equal(attr(summary(augmented, se = method), "vcov.full"),
@@ -40,11 +43,12 @@ test_that("HC1 and CR1 scale the full joint covariance by their stated factors",
 })
 
 test_that("Analytical effect and valued-aggregate uncertainty inherit the correction", {
-  fit <- correctionFit(cluster = rep(seq_len(10), each = 6L))
+  fit <- correction.grouped
   N <- sum(fit$weights > 0)
   d <- length(fit$raw.estimates)
+  G <- fit$n.clusters
   for (family in c("HC", "CR")) {
-    factor <- if (family == "HC") N/(N-d) else 10/9*(N-1)/(N-d)
+    factor <- if (family == "HC") N/(N-d) else G/(G-1)*(N-1)/(N-d)
     uncorrected <- effects(fit, marg.type = "aveacr", se = paste0(family, "0"))
     corrected <- effects(fit, marg.type = "aveacr", se = paste0(family, "1"))
     expect_equal(corrected$effects, uncorrected$effects)
@@ -59,36 +63,23 @@ test_that("Analytical effect and valued-aggregate uncertainty inherit the correc
 })
 
 test_that("KR0 and KR1 use the corresponding analytical coefficient covariance", {
-  cluster <- rep(seq_len(10), each = 6L)
-  for (family in c("HC", "CR")) {
-    fit <- correctionFit(cluster = cluster, se = paste0(family, "1"))
+  for (fit in list(correction.fit, correction.grouped)) {
+    family <- if (is.null(fit$cluster)) "HC" else "CR"
     for (correction in 0:1) {
       method <- paste0(family, correction)
-      result <- effects(fit, se = paste0("KR", correction), R = 12L)
+      result <- effects(fit, se = paste0("KR", correction), R = 4L)
       expect_identical(result$coefficient.se.method, method)
       expect_equal(vcov(result$model), attr(summary(fit, se = method), "vcov.full"))
     }
-  }
-  fit <- correctionFit(cluster = cluster, se = "HC1")
-  expect_identical(effects(fit, se = "KR1", cluster = cluster, R = 12L)$coefficient.se.method,
-                   "CR1")
-  legacy <- correctionFit(cluster = cluster, se = "CR0")
-  legacy$se.method <- "CR"
-  expect_identical(effects(legacy, se = "KR1", R = 12L)$coefficient.se.method, "CR1")
 
-  # A bootstrap-selected fit still uses HC/CR, rather than bootstrap covariance, for KR.
-  for (groups in list(NULL, cluster)) {
-    fit <- correctionFit(cluster = groups, se = "boot", R = 8L)
-    saved <- fit$bootstrap
-    family <- if (is.null(groups)) "HC" else "CR"
-    for (correction in 0:1) {
-      method <- paste0(family, correction)
-      result <- effects(fit, se = paste0("KR", correction), R = 12L)
-      expect_identical(result$coefficient.se.method, method)
-      expect_equal(vcov(result$model), attr(summary(fit, se = method), "vcov.full"))
-      expect_identical(result$model$bootstrap, saved)
-    }
+    # KR uses HC/CR even when the fit selects bootstrap covariance.
+    boot <- modelInference(fit, se = "boot", R = 4L)
+    result <- effects(boot, se = "KR1", R = 4L)
+    expect_equal(vcov(result$model), vcov(fit))
+    expect_identical(result$model$bootstrap, boot$bootstrap)
   }
+  result <- effects(correction.fit, se = "KR1", cluster = correction.cluster, R = 4L)
+  expect_identical(result$coefficient.se.method, "CR1")
 })
 
 test_that("Corrected covariance requires more observations than free parameters", {

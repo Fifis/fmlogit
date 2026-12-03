@@ -178,9 +178,8 @@ x <- data.frame(information = seq(0, 1, length.out = 40))
 y <- cbind(A = 0.2 + 0.05*x$information,
            B = 0.3 + 0.05*x$information,
            C = 0.5 - 0.10*x$information)
-fit <- fmlogit(y, x)
-set.seed(1)
-margins <- stats::effects(fit, marg.type = "aveacr", se = TRUE, R = 200)
+fit <- fmlogit(y, x, method = "NR")
+margins <- stats::effects(fit, marg.type = "aveacr", se = TRUE)
 wtp.values <- c(A = 100, B = 200, C = 300)
 result <- wtp(margins, wtp.vec = wtp.values, indv.obs = TRUE)
 result
@@ -203,14 +202,13 @@ graphics::segments(k, lower, k, upper)
 graphics::abline(h = 0, lty = 2)
 
 # A profile of marginal effects; these bars show plus/minus ONE standard error.
-set.seed(2)
 curves <- graphics::plot(fit, wtp.vec = wtp.values, varlist = "information",
                          against = "information", effect = "marginal",
-                         t = 10, se = TRUE, R = 200,
+                         t = 10, se = TRUE,
                          xlab = "Information index",
                          ylab = "Marginal effect on annual WTP (GBP)")
-sim <- simulatedShares(N = 100, J = 3, K = 3)
-fit <- fmlogit(sim$y.dirichlet, sim$x)
+sim <- simulatedShares(N = 40, J = 3, K = 3)
+fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 values <- c(100, 200, 300)
 
 # Effect on the expected value at the mean covariate profile
@@ -218,7 +216,7 @@ margins <- effects.fmlogit(fit)
 wtp(margins, wtp.vec = values)
 
 # Average effects on the expected value, with standard errors
-ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
+ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 aggregate <- wtp(ame, wtp.vec = values, indv.obs = TRUE)
 summary(aggregate)
 

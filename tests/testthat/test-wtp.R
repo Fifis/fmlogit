@@ -21,10 +21,10 @@ test_that("Aggregate uncertainty retains outcome covariance and adding-up identi
 
 test_that("Binary aggregate SEs agree with the single independent share effect", {
   set.seed(12)
-  x <- data.frame(income = seq(-1, 1, length.out = 80L))
+  x <- data.frame(income = seq(-1, 1, length.out = 20L))
   share <- rbinom(nrow(x), 20L, plogis(0.2 + 0.5*x$income))/20
-  fit <- fmlogit(cbind(base = 1 - share, other = share), x)
-  margins <- effects(fit, varlist = "income", marg.type = "aveacr", se = TRUE, R = 50L)
+  fit <- fmlogit(cbind(base = 1 - share, other = share), x, method = "NR")
+  margins <- effects(fit, varlist = "income", marg.type = "aveacr", se = "HC1")
   result <- wtp(margins, c(5, 25))$wtp
 
   # With two shares, a = (v_2 - v_1) m_2, so its SE scales by |v_2 - v_1|.

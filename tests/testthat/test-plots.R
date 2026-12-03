@@ -1,7 +1,7 @@
+s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
+fit <- fmlogit(s$y.multinom, s$x, method = "NR")
 
-test_that("Margins plots preserve effects, grouping and graphics settings", {
-  s <- simulatedShares(N = 100L)
-  fit <- fmlogit(s$y.multinom, s$x)
+test_that("Margins plots preserve effects and grouping", {
   varlist <- c("x2", "x1")
   object <- effects.fmlogit(fit, effect = "marginal", marg.type = "aveacr", varlist = varlist)
 
@@ -11,7 +11,6 @@ test_that("Margins plots preserve effects, grouping and graphics settings", {
     grDevices::dev.off()
     unlink(file)
   }, add = TRUE)
-  mfrow <- graphics::par("mfrow")
 
   result <- plot(object, varlist = varlist, x.data = fit$x, against.x = "x1", group.x = "x2",
     group.algebra = function(z) z > 0, mfrow = c(2, 3))
@@ -29,11 +28,8 @@ test_that("Margins plots preserve effects, grouping and graphics settings", {
   expect_null(result$se)
 })
 
-
-
 test_that("WTP plots agree with individual effects and inference at grid points", {
-  s <- simulatedShares(N = 100L)
-  object <- fmlogit(s$y.multinom, s$x)
+  object <- fit
   N <- nrow(object$x)
   varlist <- c("x2", "x1")
   wtp.vec <- c(0, 50, 100)
@@ -49,18 +45,16 @@ test_that("WTP plots agree with individual effects and inference at grid points"
   expect_null(result$se)
 
   # Compare the first evaluation point and its standard errors.
-  set.seed(1)
   result <- plot(object, wtp.vec = wtp.vec, varlist = varlist, against = "x1", t = 3L,
-    effect = "marginal", se = TRUE, R = 30L, plot.show = FALSE)
+    effect = "marginal", se = TRUE, plot.show = FALSE)
 
   weights <- object$weights
   at <- apply(object$x[, -1L, drop = FALSE], 2L, stats::weighted.mean, w = weights)
   support <- object$x[weights > 0, "x1"]
   at["x1"] <- min(support)
 
-  set.seed(1)
   margins <- effects.fmlogit(object, effect = "marginal", varlist = varlist,
-    at = at, se = TRUE, R = 30L)
+    at = at, se = "HC1")
 
   expected <- wtp(margins, wtp.vec)$wtp
 

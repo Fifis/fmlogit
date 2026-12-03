@@ -1,10 +1,8 @@
-timingModel <- function(...) {
-  s <- simulatedShares(N = 40L, J = 3L, K = 3L, seed = 31L)
-  fmlogit(s$y.dirichlet, s$x, method = "BFGS", ...)
-}
+s <- simulatedShares(N = 24L, J = 3L, K = 3L)
+timing.fit <- fmlogit(s$y.dirichlet, s$x, method = "NR")
 
 test_that("Optimisation timings are numeric seconds and survive summaries", {
-  fit <- timingModel()
+  fit <- timing.fit
   expect_named(fit$timings, "optimisation")
   expect_true(all(is.finite(fit$timings) & fit$timings >= 0))
   table <- summary(fit)
@@ -17,12 +15,12 @@ test_that("Optimisation timings are numeric seconds and survive summaries", {
 })
 
 test_that("Bootstrap reuse preserves refit time and includes effect evaluation", {
-  fit <- timingModel(boot = TRUE, R = 5L, seed = 32L, progress = FALSE)
+  fit <- fmlogit(timing.fit$y, timing.fit$x, method = "NR", beta0 = timing.fit$raw.estimates, boot = TRUE, R = 4L, progress = FALSE)
   expect_named(fit$timings, c("optimisation", "bootstrap"))
   expect_true(all(is.finite(fit$timings) & fit$timings >= 0))
   expect_identical(unname(fit$timings["bootstrap"]), fit$bootstrap$elapsed)
   saved <- fit$bootstrap
-  table <- summary(fit, se = "boot")
+  table <- summary(fit)
   expect_identical(table$timings, fit$timings)
   expect_identical(attr(table, "bootstrap"), saved)
 
@@ -37,8 +35,8 @@ test_that("Bootstrap reuse preserves refit time and includes effect evaluation",
 })
 
 test_that("KR timings persist and summaries print two decimal places on one line", {
-  fit <- timingModel()
-  margins <- effects(fit, se = "KR1", R = 12L)
+  fit <- timing.fit
+  margins <- effects(fit, se = "KR1", R = 4L)
   expect_named(margins$timings, c("optimisation", "simulation"))
   expect_true(all(is.finite(margins$timings) & margins$timings >= 0))
   table <- summary(margins)
@@ -47,7 +45,7 @@ test_that("KR timings persist and summaries print two decimal places on one line
   # Fixed stored durations verify the display independently of machine speed.
   table$timings <- c(optimisation = 0.344, simulation = 3.884)
   expect_output(print(table), paste0("Optimisation took 0.34 seconds, ",
-                "Krinsky-Robb simulation with 12 draws took 3.88 seconds"), fixed = TRUE)
+                "Krinsky-Robb simulation with 4 draws took 3.88 seconds"), fixed = TRUE)
   table <- summary(fit)
   table$timings <- c(optimisation = 0.344, bootstrap = 133.876)
   table$inference$attempted <- 399L

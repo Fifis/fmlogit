@@ -167,7 +167,7 @@ sim0 <- simulatedShares(N = 100L, J = 4L, K = 1L)
 
 # Estimate fractional multinomial logit
 \donttest{
-fit <- fmlogit(y = sim$y.multinom, x = sim$x)
+fit <- fmlogit(y = sim$y.multinom, x = sim$x, method = "NR")
 summary(fit)
 }
 
@@ -190,8 +190,8 @@ head(sim2$y.dirichlet)
 head(sim2$y.multinom)
 
 # Intercept-only model
-sim0 <- simulatedShares(N = 100, J = 3, K = 1)
-fit <- fmlogit(sim0$y.dirichlet, sim0$x)
+sim0 <- simulatedShares(N = 40, J = 3, K = 1)
+fit <- fmlogit(sim0$y.dirichlet, sim0$x, method = "NR")
 summary(fit)
 }
 \references{

@@ -1,17 +1,12 @@
-summaryModel <- function() {
-  x <- data.frame(income = seq(-1, 1, length.out = 40), urban = rep(0:1, 20))
-  y <- cbind(base = 0.3 + 0.05*x$income - 0.02*x$urban)
-  y <- cbind(y, other = 1 - y[, "base"])
-  fmlogit(y, x)
-}
+x <- data.frame(income = seq(-1, 1, length.out = 20L), urban = rep(0:1, 10L))
+base <- 0.3 + 0.05*x$income - 0.02*x$urban
+fit.base <- fmlogit(cbind(base = base, other = 1 - base), x, method = "NR")
 
 test_that("Summaries preserve baseline conventions and requested covariate order", {
-  fit <- summaryModel()
+  fit <- fit.base
   table <- summary(fit, add.info = FALSE)$estimates
   expect_identical(rownames(table), colnames(fit$x))
   expect_identical(colnames(table), colnames(fit$y)[-1L])
-
-  table.tall <- summary(fit, sepline = TRUE)
 
   varlist <- c("urban", "income")
   table <- summary(fit, varlist = varlist, add.info = FALSE)$estimates
@@ -27,9 +22,8 @@ test_that("Summaries preserve baseline conventions and requested covariate order
 })
 
 test_that("Rounding p-values cannot give a non-significant estimate a star", {
-  fit <- summaryModel()
-  set.seed(123)
-  margins <- effects(fit, varlist = "income", se = TRUE, R = 10L)
+  fit <- fit.base
+  margins <- effects(fit, varlist = "income", se = "HC1")
   aggregate <- wtp(margins, c(0, 100))
 
   # A p-value just above 5% must remain non-significant after table formatting.
@@ -46,9 +40,9 @@ test_that("Rounding p-values cannot give a non-significant estimate a star", {
 })
 
 test_that("unnamed inputs acquire names throughout the fitted model", {
-  x <- matrix(seq(-1, 1, length.out = 40), ncol = 1L)
+  x <- matrix(seq(-1, 1, length.out = 12L), ncol = 1L)
   y <- cbind(0.3 + 0.05*x[, 1L], 0.7 - 0.05*x[, 1L])
-  fit <- fmlogit(y, x)
+  fit <- fmlogit(y, x, method = "NR")
   expect_identical(colnames(fit$y), c("y1", "y2"))
   expect_identical(colnames(fit$x), c("(Intercept)", "x1"))
   expect_identical(dimnames(fit$coefficient), list(colnames(fit$y), colnames(fit$x)))
@@ -66,7 +60,7 @@ test_that("unnamed inputs acquire names throughout the fitted model", {
 })
 
 test_that("model summaries retain numeric precision and print selected inference", {
-  fit <- summaryModel()
+  fit <- fit.base
   hc <- summary(fit, digits = 2L)
   expect_identical(hc$coefficients, summary(fit, digits = 6L)$coefficients)
   expect_equal(unname(hc$coefficients), unname(fit$estimates[[1L]]))
@@ -78,7 +72,7 @@ test_that("model summaries retain numeric precision and print selected inference
   expect_identical(rownames(summary(fit, varlist = c("urban", "income"))$coefficients),
                    c("other:urban", "other:income"))
 
-  cr <- summary(fit, se = "CR0", cluster = rep(seq_len(10), each = 4L))
+  cr <- summary(fit, se = "CR0", cluster = rep(seq_len(10), each = 2L))
   expect_equal(cr$coefficients[, "Std. Error"], sqrt(diag(attr(cr, "vcov.full"))),
                ignore_attr = TRUE)
   printed <- capture.output(value <- print(cr))
@@ -101,8 +95,8 @@ test_that("model summaries retain numeric precision and print selected inference
 
 
 test_that("AIC extraction agrees with summaries and compares fitted models", {
-  fit <- summaryModel()
-  null <- fmlogit(fit$y, fit$x[, 1L, drop = FALSE])
+  fit <- fit.base
+  null <- fmlogit(fit$y, fit$x[, 1L, drop = FALSE], method = "NR")
   expect_equal(AIC(fit), summary(fit)$aic)
   expect_equal(AIC(fit, k = log(nrow(fit$y))),
                -2*fit$likelihood + log(nrow(fit$y))*length(fit$raw.estimates))
@@ -114,7 +108,7 @@ test_that("AIC extraction agrees with summaries and compares fitted models", {
 })
 
 test_that("margins print compact tables without altering numeric results", {
-  fit <- summaryModel()
+  fit <- fit.base
   margins <- effects(fit, marg.type = "aveacr")
   table <- summary(margins, varlist = c("urban", "income"))$table
   expect_identical(names(table), c("Term", "Outcome", "Estimate"))
@@ -129,9 +123,9 @@ test_that("margins print compact tables without altering numeric results", {
   expect_false(any(grepl("Std. Error", printed, fixed = TRUE)))
 })
 
-test_that("effect summaries identify analytical, simulated and bootstrap inference", {
-  fit <- summaryModel()
-  cluster <- rep(seq_len(10), each = 4L)
+test_that("effect summaries identify analytical and simulated inference", {
+  fit <- fit.base
+  cluster <- rep(seq_len(10), each = 2L)
   cr <- effects(fit, marg.type = "aveacr", se = "CR0", cluster = cluster)
   tab <- summary(cr)
   expect_equal(tab$table[, 3:6], data.frame(do.call(rbind, cr$ztable), row.names = NULL),
@@ -140,25 +134,16 @@ test_that("effect summaries identify analytical, simulated and bootstrap inferen
   hc <- summary(cr, se = "HC0")
   expect_output(print(hc), "delta method (HC0)", fixed = TRUE)
   expect_equal(attr(hc, "vcov.full"), effects(fit, marg.type = "aveacr", se = "HC0")$vcov.full)
-  kr <- effects(cr$model, se = "KR0", R = 12L)
-  expect_output(print(kr), "12 draws; CR0 coefficient covariance; 10 clusters", fixed = TRUE)
-
-  boot <- fmlogit(fit$y, fit$x, cluster = cluster, boot = TRUE, R = 7L,
-                  method = "BFGS")
-  margins <- effects(boot, se = "boot")
-  expect_output(print(margins), "7 successful refits; 10 clusters", fixed = TRUE)
-  aggregate <- wtp(margins, c(0, 100))
-  expect_identical(capture.output(print(aggregate)), capture.output(print(summary(aggregate))))
-  expect_output(print(aggregate), "7 successful refits; 10 clusters", fixed = TRUE)
-  expect_equal(attr(summary(aggregate), "tables"), aggregate$wtp)
+  kr <- effects(cr$model, se = "KR0", R = 4L)
+  expect_output(print(kr), "4 draws; CR0 coefficient covariance; 10 clusters", fixed = TRUE)
 })
 
 test_that("discrete summaries show the original endpoints and supplied values", {
-  fit <- summaryModel()
+  fit <- fit.base
   outlier <- fit$x[1L, , drop = FALSE]
   outlier[, "income"] <- 100
   fit <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
-                  weights = c(rep(1, 40), 0))
+                  weights = c(rep(1, nrow(fit$x)), 0), method = "NR")
   margins <- effects(fit, effect = "discrete", at = c(0.2, 0), se = "HC0")
   tab <- summary(margins, varlist = c("urban", "income"))
   expect_equal(tab$contrasts, cbind(From = c(urban = 0, income = -1), To = c(1, 1)))

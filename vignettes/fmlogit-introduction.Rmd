@@ -332,7 +332,8 @@ compare their inference without changing the saved object:
 ```r
 ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 summary(ame, se = "HC1")
-summary(ame, se = "KR1", R = 1000, seed = 123)
+# Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
+summary(ame, se = "KR1", R = 50, seed = 123)
 ```
 
 Select the simulation-based **Krinsky--Robb method** with `se = "KR1"`.
@@ -384,13 +385,15 @@ likelihood; they do not determine resampling probabilities. Coefficient
 SEs use the ordinary sample covariance of successful
 coefficient estimates. Failed or non-convergent refits are omitted with a
 warning, and at least two successful refits are required. Setting
-`boot = TRUE` saves these refits while retaining the selected coefficient
-standard errors; `se = "boot"` both saves and selects bootstrap inference.
+`boot = TRUE` saves these refits, which `summary(fit.boot)` uses by default.
+Use `se = "boot"` in `fmlogit()` to select bootstrap inference for the fitted
+object and its covariance as well.
 
 ```r
-fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster,
-                   boot = TRUE, R = 999, seed = 123)
-summary(fit.boot, se = "boot")
+# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
+                   boot = TRUE, R = 10, seed = 123)
+summary(fit.boot)
 ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr", se = "boot")
 summary(ame.boot)
 ```

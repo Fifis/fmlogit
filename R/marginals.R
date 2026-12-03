@@ -160,16 +160,16 @@
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
 #' y <- cbind(base = 0.3 + 0.05*x$income,
 #'            other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x)
+#' fit <- fmlogit(y, x, method = "NR")
 #' effects.fmlogit(fit)
 #' effects.fmlogit(fit, effect = "discrete", varlist = "income")
 #'
 #' @export effects.fmlogit
 #' @exportS3Method NULL
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3)
 #' weights <- runif(nrow(sim$x), 1, 5)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x, weights = weights)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", weights = weights)
 #'
 #' # Marginal effects at the weighted mean of the covariates
 #' effects.fmlogit(fit)
@@ -180,7 +180,9 @@
 #'
 #' # Discrete effect of changing x1 from its minimum to its maximum,
 #' # holding x2 fixed at zero
-#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1", at = c(0, 0), se = "KR1", R = 200)
+#' # Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
+#' de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
+#'                       at = c(0, 0), se = "KR1", R = 50)
 #' summary(de)
 #'
 #' # Marginal effects for individual observations

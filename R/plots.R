@@ -73,7 +73,7 @@
 #' x <- data.frame(income = seq(-1, 1, length.out = 40), urban = rep(0:1, 20))
 #' base <- 0.3 + 0.05*x$income - 0.02*x$urban
 #' y <- cbind(base = base, other = 1 - base)
-#' fit <- fmlogit(y, x)
+#' fit <- fmlogit(y, x, method = "NR")
 #' margins <- effects.fmlogit(fit, marg.type = "aveacr")
 #' plot(margins, x.data = fit$x, against.x = "income", group.x = "urban")
 #' curves <- plot(fit, wtp.vec = c(100, 200), varlist = "income",
@@ -86,8 +86,8 @@
 #' @export plot.fmlogit.margins
 #' @exportS3Method
 #' @examples
-#' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x)
+#' sim <- simulatedShares(N = 40, J = 3, K = 3)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 #' ame <- effects.fmlogit(fit, marg.type = "aveacr")
 #'
 #' # Individual marginal effects of x1
@@ -104,7 +104,7 @@
 #'
 #' # The same curve with pointwise standard errors
 #' plot(fit, wtp.vec = values, varlist = "x1", against = "x1",
-#'      effect = "marginal", t = 10, se = TRUE, R = 200)
+#'      effect = "marginal", t = 10, se = TRUE)
 #'
 #' # Extract plotting data without drawing the plots
 #' plot.data <- plot(ame, varlist = "x1", plot.show = FALSE)
