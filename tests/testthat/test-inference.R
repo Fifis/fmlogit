@@ -37,13 +37,20 @@ test_that("Clustering a margins summary changes uncertainty and preserves estima
   expect_identical(grouped$se.method, "CR1")
   expect_identical(grouped$table$Estimate, summary(margins)$table$Estimate)
   expect_error(summary(fit, se = "CR0"), "cluster")
+  expect_error(summary(fit, cluster = 1:3), "original or retained observations")
+  cluster <- rep(1:12, each = 2L)
+  cluster[3L] <- NA
+  expect_error(summary(fit, cluster = cluster), "must not be missing")
+  expect_error(summary(fit, cluster = c(2L, rep(1L, 23L))), "two clusters with positive weights")
 })
 
 test_that("A saved bootstrap refit uses whole clusters and effects use the original design", {
   plain <- inference.fit
   cluster <- rep(1:12, each = 2L)
+  parallel <- if (.Platform$OS.type == "windows") "no" else "multicore"
   fit <- fmlogit(plain$y, plain$x, weights = plain$weights, cluster = cluster,
-                 se = "HC0", boot = TRUE, beta0 = plain$raw.estimates, R = 4L, method = "NR")
+                 se = "HC0", boot = TRUE, beta0 = plain$raw.estimates, R = 4L, method = "NR",
+                 parallel = parallel, ncpus = 2L, progress = FALSE)
   saved <- fit$bootstrap
   r <- which(saved$success)[1L]
   sampled <- boot::boot.array(saved$result, indices = TRUE)[r, ]
@@ -70,8 +77,9 @@ test_that("Bootstrap warns about discarded draws and stops when too few succeed"
   fit <- fmlogit(cbind(base = 1-other, other = other), x, method = "NR")
 
   # Samples missing the sole nonzero row cannot identify the slope.
-  expect_warning(result <- summary(fit, se = "boot", R = 4L, seed = 1L),
-                 "bootstrap refits failed")
+  expect_output(expect_warning(
+    result <- summary(fit, se = "boot", R = 4L, seed = 1L, print = TRUE),
+    "bootstrap refits failed"), "1 failed", fixed = TRUE)
   expect_equal(result$inference$replications, 3L)
   expect_error(summary(fit, se = "boot", R = 2L, seed = 4L), "Fewer than two bootstrap")
 })

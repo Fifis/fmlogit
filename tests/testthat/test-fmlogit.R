@@ -3,6 +3,8 @@ test_that("Multinomial shares can be fitted and predicted from known coefficient
   theta.init <- initEst(s$y.multinom, s$x)
   fit <- fmlogit(s$y.multinom, s$x, beta0 = theta.init)
   expect_true(fit$conv.code %in% c(0L, 1L, 2L, 8L))
+  expect_warning(fmlogit(s$y.multinom, s$x, beta0 = 0*theta.init, method = "NR", iterlim = 1L),
+                 "did not report ordinary convergence")
   expect_equal(as.matrix(predict(fit)), as.matrix(fitted(fit)))
   expect_equal(rowSums(residuals(fit)), rep(0, nrow(fit$y)), tolerance = 1e-12)
 
@@ -13,6 +15,7 @@ test_that("Multinomial shares can be fitted and predicted from known coefficient
   p <- predict(fit, newdata = newdata[1L, ], newbeta = s$beta)
   expect_equal(as.numeric(p[1L, ]), as.numeric(s$p[1L, ]), tolerance = 1e-12)
   expect_error(predict(fit, newdata = s$x), "excluding the intercept")
+  expect_error(predict(fit, newbeta = s$beta[-1L, ]), "coefficient matrix")
 
   # All-zero coefficients imply equal shares, including without newdata.
   p <- predict(fit, newbeta = 0*fit$coefficient)
@@ -23,6 +26,15 @@ test_that("Intercept-only starting values reproduce the mean-share ratio", {
   y <- cbind(base = c(0.2, 0.3, 0.4), other = c(0.8, 0.7, 0.6))
   theta.init <- initEst(y, matrix(1, nrow = nrow(y), ncol = 1L))
   expect_equal(unname(theta.init), qlogis(mean(y[, "other"])), tolerance = 1e-8)
+})
+
+test_that("Starting values fall back safely for unidentified outcome pairs", {
+  # Only the fourth outcome has positive shares throughout. The second pair
+  # has one usable observation and the third has none.
+  y <- rbind(c(0, 0.4, 0, 0.6), c(0, 0, 0, 1), c(0, 0, 0, 1))
+  expect_warning(expect_warning(theta <- initEst(y, cbind(1, 1:3)), "Pairwise GLM for 'y2' failed"),
+                 "No positive pairwise weight for 'y3'")
+  expect_true(all(is.finite(theta)))
 })
 
 test_that("Weights remain aligned when incomplete observations are removed", {
@@ -45,6 +57,9 @@ test_that("Weights remain aligned when incomplete observations are removed", {
   from.original <- summary(fit, cluster = replacement)
   from.retained <- summary(fit, cluster = replacement[retained])
   expect_equal(attr(from.original, "vcov.full"), attr(from.retained, "vcov.full"))
+
+  weights[retained] <- 0
+  expect_error(fmlogit(y, x, weights = weights, cluster = cluster), "retained observation weights are zero")
 })
 
 test_that("Invalid designs and shares are rejected", {
@@ -58,11 +73,25 @@ test_that("Invalid designs and shares are rejected", {
   y.bad <- s$y.multinom
   y.bad[1L, 1L] <- 2
   expect_error(fmlogit(y.bad, s$x), "greater than one")
+  y.bad[1L, 1L] <- -0.01
+  expect_error(fmlogit(y.bad, s$x), "non-negative shares")
+
+  expect_error(fmlogit(s$y.multinom, s$x[-1L, ]), "same number of rows")
+  expect_error(fmlogit(s$y.multinom[, 1L], s$x), "at least two numeric share columns")
+  expect_error(fmlogit(s$y.multinom*NA_real_, s$x), "No complete observations")
+  expect_error(fmlogit(s$y.multinom, s$x, weights = c(-1, rep(1, 19L))), "non-negative numeric vector")
+  expect_error(fmlogit(s$y.multinom, s$x, beta0 = 0), "finite numeric coefficients")
+  expect_error(initEst(s$y.multinom, s$x[, -1L]), "ones for the intercept")
+
+  x.bad <- s$x
+  x.bad[1L, "x1"] <- Inf
+  expect_error(fmlogit(s$y.multinom, x.bad), "non-finite design values")
 })
 
 test_that("Cluster inference needs at least two positive-weight groups", {
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   expect_error(fmlogit(s$y.dirichlet, s$x, cluster = 1:2), "cluster")
+  expect_error(fmlogit(s$y.dirichlet, s$x, se = "CR1"), "require cluster identifiers")
   cluster <- c("zero weight", rep("positive weight", 29L))
   weights <- c(0, rep(1, 29L))
   expect_error(fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster), "cluster")

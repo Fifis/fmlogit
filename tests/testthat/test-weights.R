@@ -10,7 +10,7 @@ test_that("Average effects with integer weights agree with a replicated evaluati
   replicated <- fit
   replicated$x <- fit$x[rows, , drop = FALSE]
   replicated$y <- fit$y[rows, , drop = FALSE]
-  replicated$weights <- rep(1, length(rows))
+  replicated$weights <- NULL  # Older unweighted fits may not store weights.
 
   result <- effects(fit, marg.type = "aveacr", varlist = "x1")
   expected <- effects(replicated, marg.type = "aveacr", varlist = "x1")
@@ -31,6 +31,9 @@ test_that("A zero-weight outlier does not define the reference profile or endpoi
   augmented$x[1L, "x1"] <- 100
   result <- effects(augmented, effect = "discrete", varlist = "x1")
   expect_equal(result$effects, effects(fit, effect = "discrete", varlist = "x1")$effects)
+
+  augmented$weights <- augmented$weights[-1L]
+  expect_error(effects(augmented), "aligned with")
 })
 
 test_that("Tiny covariance changes preserve same-seed simulation results", {

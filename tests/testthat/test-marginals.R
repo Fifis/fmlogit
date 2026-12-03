@@ -46,13 +46,15 @@ test_that("Krinsky-Robb standard errors agree with the delta method", {
   expect_lt(max(abs(kr$se/delta$se - 1)), 0.35)
 })
 
-test_that("Local and caller-supplied Krinsky-Robb seeds produce the same draws", {
+test_that("Seeded discrete changes at a profile preserve an absent caller seed", {
   fit <- margins.fit
-  set.seed(123)
   old.seed <- .Random.seed
-  local <- effects(fit, se = "KR0", seed = 123, R = 8L)
-  expect_identical(.Random.seed, old.seed)
-  caller <- effects(fit, se = "KR0", seed = NULL, R = 8L)
+  on.exit(assign(".Random.seed", old.seed, envir = .GlobalEnv), add = TRUE)
+  set.seed(123)
+  caller <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = NULL, R = 8L)
+  rm(".Random.seed", envir = .GlobalEnv)
+  local <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = 123, R = 8L)
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
   expect_identical(local$vcov.full, caller$vcov.full)
 })
 
@@ -60,4 +62,15 @@ test_that("Krinsky-Robb rejects a covariance with negative variance", {
   fit <- margins.fit
   fit$vcov.full[1L, 1L] <- -1
   expect_error(effects(fit, se = "KR0", R = 4L), "positive semidefinite")
+  fit$vcov.full[1L, 2L] <- 1
+  expect_error(effects(fit, se = "HC0"), "symmetric")
+})
+
+test_that("Invalid effect requests report which setting to correct", {
+  fit <- margins.fit
+  expect_error(effects(fit, varlist = "absent"), "Unrecognised covariate")
+  expect_error(effects(fit, at = 0), "excluding the intercept")
+  expect_error(effects(fit, at = c(0, 1), marg.type = "aveacr"), "only supported")
+  expect_error(effects(fit, se = "KR0", R = 1L), "at least two")
+  expect_error(effects(fit, se = "KR0", seed = 1.5, R = 4L), "integer or NULL")
 })

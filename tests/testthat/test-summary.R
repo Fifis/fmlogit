@@ -15,10 +15,15 @@ test_that("Unnamed fitted models print a baseline and compare by AIC", {
 
 test_that("Margins summaries report clustered inference and use the unrounded p-value", {
   cluster <- c(rep(1:10, each = 2L), 10L)
-  margins <- effects(fit.summary, varlist = "x1", se = "CR0", cluster = cluster)
-  expect_output(summary(margins, print = TRUE), "delta method (CR0; 10 clusters)", fixed = TRUE)
-  kr <- effects(margins$model, varlist = "x1", se = "KR0", R = 4L)
-  expect_output(print(kr), "CR0 coefficient covariance; 10 clusters", fixed = TRUE)
+  margins <- effects(fit.summary, varlist = "x1", se = "HC0")
+  margins$se.method <- "HC"  # Earlier saved effects used the unnumbered label.
+  expect_output(summary(margins, cluster = cluster, print = TRUE),
+                "delta method (CR0; 10 clusters)", fixed = TRUE)
+  kr <- effects(fit.summary, varlist = "x1", cluster = cluster, se = "KR0", R = 4L)
+  expect_output(print(kr, digits = 4), "CR0 coefficient covariance; 10 clusters", fixed = TRUE)
+  legacy <- kr
+  legacy$se.method <- legacy$ztable <- NULL
+  expect_equal(summary(legacy)$table, summary(kr)$table)
 
   # Printing with two digits must still classify 0.05001 above the 5% threshold.
   margins$ztable$x1[, "Pr(>|z|)"] <- 0.05001
@@ -33,6 +38,8 @@ test_that("Discrete summaries use the supported endpoints at the supplied profil
 
   aggregate <- wtp(margins, c(5, 25))
   expect_output(print(aggregate, digits = 4), "0 -> 1", fixed = TRUE)
-  point <- wtp(effects(fit.summary), c(5, 25))
+  point <- wtp(effects(fit.summary, effect = "discrete"), c(5, 25))
   expect_output(summary(point, print = TRUE), "Standard errors: not computed", fixed = TRUE)
+  expect_error(suppressWarnings(summary(point, varlist = "unavailable")),
+               "No matching variables")
 })

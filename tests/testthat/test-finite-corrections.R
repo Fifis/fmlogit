@@ -31,14 +31,15 @@ test_that("Finite-sample corrections count all six free coefficients", {
 test_that("A supplied cluster changes the covariance used for simulation", {
   fit <- correction.fit
   kr <- effects(fit, se = "KR1", cluster = correction.cluster, R = 4L)
-  clustered <- summary(fit, se = "CR1", cluster = correction.cluster)
+  clustered <- summary(fit, cluster = correction.cluster)
   expect_equal(vcov(kr$model), attr(clustered, "vcov.full"))
   expect_error(effects(fit, se = "KR"), "KR0, KR1")
 })
 
-test_that("Corrected covariance requires more observations than free parameters", {
+test_that("Rare outcomes and small samples warn against unreliable inference", {
   x <- data.frame(z = c(-1, 0, 1, 2), dummy = c(0, 1, 0, 1))
-  p <- exp(cbind(base = 0, second = 0.2 + 0.1*x$z, third = -0.3 + 0.2*x$dummy))
-  fit <- fmlogit(p/rowSums(p), x, se = "HC0", method = "NR")
-  expect_error(summary(fit, se = "HC1"), "observations|parameters|N")
+  p <- exp(cbind(base = 0, second = 0.2 + 0.1*x$z, third = -30 + 0.2*x$dummy))
+  expect_warning(fit <- fmlogit(p/rowSums(p), x, se = "HC0", method = "NR",
+                               beta0 = c(0.2, 0.1, 0, -30, 0, 0.2)), "poorly conditioned")
+  expect_error(summary(fit, se = "HC1"), "more positive-weight observations")
 })

@@ -5,7 +5,7 @@ y <- cbind(base = base, other = other, third = 1 - base - other)
 y[1:4, ] <- rbind(c(1, 0, 0), c(0, 0.4, 0.6), c(0, 1, 0), c(0, 0, 1))
 weights <- c(0, rep(1:3, 13))
 fit.binary <- fmlogit(cbind(base = y[, "base"], other = 1 - y[, "base"]),
-                      x, weights = weights, method = "NR")
+                      x, weights = weights, method = "NR", se = "HC0")
 
 test_that("Binary diagnostics match a weighted quasi-binomial GLM", {
   info <- summary(fit.binary)
@@ -14,9 +14,11 @@ test_that("Binary diagnostics match a weighted quasi-binomial GLM", {
   fields <- c("deviance", "null.deviance", "df.residual", "df.null")
   expect_equal(info[fields], reference[fields], tolerance = 1e-7)
 
+  # An older saved fit can lack optimiser and inference labels.
   scaled <- fit.binary
+  scaled$optimiser <- scaled$se.method <- NULL
   scaled$weights <- weights*100
-  expect_equal(summary(scaled)[fields], info[fields])
+  expect_equal(summary(scaled)[c(fields, "se.method")], info[c(fields, "se.method")])
 })
 
 test_that("Zero shares and underflowed fitted shares leave deviance finite", {
