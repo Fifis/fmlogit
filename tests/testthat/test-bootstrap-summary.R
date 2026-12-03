@@ -39,8 +39,7 @@ test_that("bootstrap summaries use the saved coefficient, effect and aggregate d
   values <- c(0, 10, 25)
   aggregate <- wtp(margins, values)
   draws <- cbind(saved[, 1:3] %*% values, saved[, 4:6] %*% values)
-  aggregate.summary <- summary(aggregate)
-  tab <- attr(aggregate.summary, "summary")$table
+  tab <- summary(aggregate)$table
   expect_equal(aggregate$bootstrap.estimates, draws, ignore_attr = TRUE)
   expect_equal(tab$`Boot Mean`, colMeans(draws), ignore_attr = TRUE)
   expect_equal(as.matrix(tab[, c("2.5 %", "97.5 %")]),

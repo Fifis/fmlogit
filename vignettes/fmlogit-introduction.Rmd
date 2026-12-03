@@ -419,8 +419,9 @@ bootstrap estimates. Supply another `level` to `summary()` to change these
 limits. Means, SEs and quantiles give equal weight to successful
 replications. Weights have already entered each fit or effect calculation.
 The original estimate remains the point estimate, with the bootstrap mean
-shown separately. Bootstrap tables default to four significant digits;
-the stored numerical results retain full precision.
+shown separately. Printed bootstrap tables default to four significant
+digits. The full-precision results are in `$coefficients` for model
+summaries and in `$table` for margins and valued aggregates.
 
 Bootstrap margins save the effect draws in `bootstrap.estimates`, and
 `wtp()` applies the supplied values to each of those draws. Summaries can

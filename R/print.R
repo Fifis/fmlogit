@@ -90,23 +90,21 @@ print.fmlogit.wtp <- function(x, digits = NULL, ...) {
 
 # Format a display copy, keeping the stored effect estimates and p-values numeric.
 printEffects <- function(x, digits, signif.stars = FALSE, ...) {
-  if (x$add.info) {
-    cat("\n", paste(strwrap(x$description), collapse = "\n"), "\n", sep = "")
-    if (length(x$at)) {
-      profile <- paste(names(x$at),
-                        vapply(x$at, format, character(1), digits = digits, trim = TRUE), sep = " = ")
-      cat(paste(strwrap(paste("Reference profile:", paste(profile, collapse = ", "))),
-                 collapse = "\n"), "\n", sep = "")
-    }
-    if (length(x$values)) {
-      values <- paste(names(x$values),
-                       vapply(x$values, format, character(1), digits = digits, trim = TRUE), sep = " = ")
-      cat(paste(strwrap(paste("Outcome values:", paste(values, collapse = ", "))),
-                 collapse = "\n"), "\n", sep = "")
-    }
-    printInference(x$inference, margins = TRUE)
-    cat("\n")
+  cat("\n", paste(strwrap(x$description), collapse = "\n"), "\n", sep = "")
+  if (length(x$at)) {
+    profile <- paste(names(x$at),
+                      vapply(x$at, format, character(1), digits = digits, trim = TRUE), sep = " = ")
+    cat(paste(strwrap(paste("Reference profile:", paste(profile, collapse = ", "))),
+               collapse = "\n"), "\n", sep = "")
   }
+  if (length(x$values)) {
+    values <- paste(names(x$values),
+                     vapply(x$values, format, character(1), digits = digits, trim = TRUE), sep = " = ")
+    cat(paste(strwrap(paste("Outcome values:", paste(values, collapse = ", "))),
+               collapse = "\n"), "\n", sep = "")
+  }
+  printInference(x$inference, margins = TRUE)
+  cat("\n")
   tab <- x$table
   if (!is.null(x$contrasts)) {
     endpoints <- x$contrasts[tab$Term, , drop = FALSE]
@@ -117,13 +115,13 @@ printEffects <- function(x, digits, signif.stars = FALSE, ...) {
                        check.names = FALSE, stringsAsFactors = FALSE)
   }
   printEstimates(tab, digits = digits, signif.stars = signif.stars, ...)
-  if (x$add.info) printTimings(x$timings, x$inference)
+  printTimings(x$timings, x$inference)
   cat("\n")
 }
 
 # The same numeric columns are used for coefficients, margins and valued aggregates.
 printEstimates <- function(tab, digits, signif.stars = FALSE, ...) {
-  bootstrap <- "Boot. Mean" %in% names(tab)
+  bootstrap <- "Boot Mean" %in% names(tab)
   p.values <- tab[["Pr(>|z|)"]]
   for (column in names(tab)[vapply(tab, is.numeric, logical(1))]) {
     tab[[column]] <- if (bootstrap) {
@@ -140,8 +138,8 @@ printEstimates <- function(tab, digits, signif.stars = FALSE, ...) {
   if (bootstrap) {
     names(tab)[names(tab) == "Estimate"] <- "Est."
     names(tab) <- sub(" %$", "%", names(tab))
-    names(tab)[names(tab) == "Boot. Mean"] <- "Mean"
-    names(tab)[names(tab) == "Boot. SE"] <- "SE"
+    names(tab)[names(tab) == "Boot Mean"] <- "Mean"
+    names(tab)[names(tab) == "Boot SE"] <- "SE"
     names(tab)[names(tab) == "z value"] <- "z"
     names(tab)[names(tab) == "Pr(>|z|)"] <- "p"
   }

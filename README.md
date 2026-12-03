@@ -253,13 +253,12 @@ full distributional likelihood. Use `AIC(fit)` to extract the value,
 several fitted models to obtain a comparison table. Comparisons require
 the same response, observations, and weight scale.
 
-The returned summary keeps a stacked numeric Wald table in `$coefficients`
-and a list of numeric tables by outcome in `$tables`. The formatted
-`$estimates` field and `summary(fit, list = FALSE)` remain available.
-Rounding controls the display while the numeric fields retain their
-precision. The fit also saves the actual function call in `$call`, the
-processed pseudo formula in `$formula.text`, and compact `maxLik` details
-in `$optimiser`: method, iterations, convergence code, and message.
+The returned summary keeps a stacked numeric coefficient table in
+`$coefficients` and a list of numeric Wald tables by outcome in `$tables`.
+The stored numbers retain full precision. The fit also saves the actual
+function call in `$call`, the processed pseudo formula in `$formula.text`,
+and the `maxLik` method, iteration count, convergence code and message in
+`$optimiser`.
 
 ## Inference
 
@@ -565,8 +564,7 @@ Optimisation took 0.29 seconds, Krinsky-Robb simulation with 50 draws took 0.58 
 The returned summary keeps the unrounded long table in `$table`, with
 `Term` and `Outcome` identifying each row. `$tables` retains the numeric
 results by covariate, while `$at` and `$contrasts` retain the reference
-profile and change endpoints where relevant. The formatted `$estimates` field
-and `summary(ame, list = FALSE)` remain available.
+profile and change endpoints where relevant.
 
 For the three-level factor, predict shares for every observation at each
 urbanisation level, keeping its income fixed. Change both dummy indicators
@@ -887,7 +885,7 @@ when requested. The numeric results retain full precision.
 The expanded numeric results are in `summary(fit.boot)$coefficients`
 for coefficients and `summary(ame.boot)$table` for margins. For a valued
 aggregate, pass bootstrap margins to `wtp()` and extract
-`attr(summary(result), "summary")$table`.
+`summary(result)$table`.
 The `$tables` field and `"tables"` attribute retain the original numeric
 estimates, SEs and Wald tests.
 
@@ -1013,8 +1011,8 @@ Printing `valued_change`, or its summary, uses the same compact style as
 marginal effects, with one row per covariate. The explanation identifies an
 effect on the valued aggregate, and the display shows the supplied outcome
 values, evaluation profile or discrete contrast where relevant, and the SE
-method. The original numeric results remain in `$wtp`; the unrounded summary
-results are available through `attr(summary(valued_change), "tables")`.
+method. The original numeric results are in `$wtp`, and the unrounded
+summary table is in `summary(valued_change)$table`.
 
 Values are used in outcome-column order. The aggregate estimates describe
 changes measured on the supplied value scale, and `wtp.obs` contains the

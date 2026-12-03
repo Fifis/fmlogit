@@ -6,8 +6,12 @@
 - Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
 - Make sure that all `\eqn`s and `deqn`s in the documentation have a plain-text fall-back.
 - DEV: Ensure unit-test coverage >90%
+- DEV: try to write as few unit tests as possible that provide as much coverage as possible
 - DEV: Check correspondence between functions and their documentation (which might be
   lagging behind the developments) and the main README
+- DEV: with each minor release, try choosing different sample sizes (40, 50, 60, 70), optimiser (BFGS, BHHH, NR),
+  and seed (between 1 and 10), keeping J=3 outcomes, K=4 regressors. Consider this a hyper-parameter grid, and 
+  the goal is to choose the fastest simulation. Repeat each simulation 3 times, compare average timings.
 - DEV: Check the release with `todor::todor_package()`, `lintr::lint_package()`, `R CMD check --as-cran`,
   and `goodpractice::gp(checks = goodpractice::all_checks()[!grepl("^lintr", goodpractice::all_checks())])`
 

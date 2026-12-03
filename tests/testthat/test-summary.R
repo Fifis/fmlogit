@@ -4,39 +4,28 @@ fit.base <- fmlogit(cbind(base = base, other = 1 - base), x, method = "NR")
 
 test_that("Summaries preserve baseline conventions and requested covariate order", {
   fit <- fit.base
-  table <- summary(fit, add.info = FALSE)$estimates
-  expect_identical(rownames(table), colnames(fit$x))
-  expect_identical(colnames(table), colnames(fit$y)[-1L])
+  coefficients <- summary(fit)$coefficients
+  expect_identical(rownames(coefficients), paste("other", colnames(fit$x), sep = ":"))
 
   varlist <- c("urban", "income")
-  table <- summary(fit, varlist = varlist, add.info = FALSE)$estimates
-  expect_identical(rownames(table), varlist)
-
   margins <- effects(fit)
-  table <- summary(margins, varlist = varlist, add.info = FALSE)$estimates
-  expect_identical(rownames(table), varlist)
-  expect_identical(colnames(table), colnames(fit$y))
+  table <- summary(margins, varlist = varlist)$table
+  expect_identical(table$Term, rep(varlist, each = ncol(fit$y)))
+  expect_identical(table$Outcome, rep(colnames(fit$y), times = length(varlist)))
 
   aggregate <- wtp(margins, c(0, 100))
-  expect_identical(colnames(summary(aggregate, varlist = varlist)), varlist)
+  expect_identical(summary(aggregate, varlist = varlist)$table$Term, varlist)
 })
 
-test_that("Rounding p-values cannot give a non-significant estimate a star", {
-  fit <- fit.base
-  margins <- effects(fit, varlist = "income", se = "HC1")
-  aggregate <- wtp(margins, c(0, 100))
+test_that("Printed significance symbols use unrounded p-values", {
+  margins <- effects(fit.base, varlist = "income", se = "HC1")
 
-  # A p-value just above 5% must remain non-significant after table formatting.
-  fit$estimates[[1L]][, 4L] <- 0.05001
+  # The displayed p-value rounds to 0.05, but the symbol should be a dot.
   margins$ztable$income[, "Pr(>|z|)"] <- 0.05001
-  aggregate$wtp[, "Pr(>|z|)"] <- 0.05001
-  sigcode <- c(0.05, 0.01, 0.001)
-  tables <- list(
-    summary(fit, add.info = FALSE, sigcode = sigcode)$estimates,
-    summary(margins, add.info = FALSE, sigcode = sigcode)$estimates,
-    summary(aggregate, sigcode = sigcode)
-  )
-  for (table in tables) expect_false(any(grepl("*", as.matrix(table), fixed = TRUE)))
+  printed <- capture.output(print(summary(margins), signif.stars = TRUE))
+  rows <- grep("^ *income ", printed, value = TRUE)
+  expect_length(rows, ncol(fit.base$y))
+  expect_true(all(endsWith(trimws(rows), ".")))
 })
 
 test_that("unnamed inputs acquire names throughout the fitted model", {
@@ -83,14 +72,7 @@ test_that("model summaries retain numeric precision and print selected inference
                          printed, fixed = TRUE)))
   expect_true(any(grepl("Convergence code:", printed, fixed = TRUE)))
   expect_true(any(grepl("In-sample share diagnostics:", printed, fixed = TRUE)))
-  expect_false(any(grepl("In-sample share diagnostics:",
-                         capture.output(print(summary(fit, add.info = FALSE))), fixed = TRUE)))
-  legacy <- summary(fit, list = FALSE)
-  expect_s3_class(legacy, "data.frame")
-  names(legacy) <- "digits"
-  expect_output(print(legacy), "digits")
-  margins <- summary(effects(fit), digits = 6L)
-  expect_output(print(margins), format(margins$estimates[1L, 1L]), fixed = TRUE)
+  expect_false("estimates" %in% names(hc))
 })
 
 
@@ -110,7 +92,9 @@ test_that("AIC extraction agrees with summaries and compares fitted models", {
 test_that("margins print compact tables without altering numeric results", {
   fit <- fit.base
   margins <- effects(fit, marg.type = "aveacr")
-  table <- summary(margins, varlist = c("urban", "income"))$table
+  tab <- summary(margins, varlist = c("urban", "income"))
+  expect_false("estimates" %in% names(tab))
+  table <- tab$table
   expect_identical(names(table), c("Term", "Outcome", "Estimate"))
   expect_identical(table$Outcome, rep(colnames(fit$y), 2L))
   expect_equal(table$Estimate, as.vector(margins$effects[, c("urban", "income")]))
@@ -157,5 +141,5 @@ test_that("discrete summaries show the original endpoints and supplied values", 
                aggregate$wtp["urban", , drop = FALSE])
   point <- wtp(effects(fit), c(5, 25))
   expect_output(print(point), "Standard errors: not computed", fixed = TRUE)
-  expect_equal(unname(as.matrix(summary(point))), unname(point$wtp), ignore_attr = TRUE)
+  expect_equal(summary(point)$table$Estimate, as.vector(point$wtp))
 })

@@ -12,11 +12,7 @@
 \method{summary}{fmlogit}(
   object,
   varlist = NULL,
-  sepline = FALSE,
   digits = 3,
-  add.info = TRUE,
-  list = TRUE,
-  sigcode = c(0.1, 0.05, 0.01, 0.001),
   print = FALSE,
   se = NULL,
   cluster = NULL,
@@ -33,11 +29,7 @@
 \method{summary}{fmlogit.margins}(
   object,
   varlist = NULL,
-  sepline = FALSE,
   digits = 3,
-  add.info = TRUE,
-  list = TRUE,
-  sigcode = c(0.05, 0.01, 0.001),
   print = FALSE,
   se = NULL,
   cluster = NULL,
@@ -51,22 +43,13 @@
   ...
 )
 
-\method{summary}{fmlogit.wtp}(
-  object,
-  varlist = NULL,
-  sepline = FALSE,
-  digits = 3,
-  sigcode = c(0.05, 0.01, 0.001),
-  print = FALSE,
-  level = 0.95,
-  ...
-)
+\method{summary}{fmlogit.wtp}(object, varlist = NULL, digits = 3, print = FALSE, level = 0.95, ...)
 
 \method{print}{summary.fmlogit}(x, digits = NULL, signif.stars = getOption("show.signif.stars"), ...)
 
 \method{print}{summary.fmlogit.margins}(x, digits = x$digits, signif.stars = FALSE, ...)
 
-\method{print}{summary.fmlogit.wtp}(x, digits = attr(x, "summary")$digits, signif.stars = FALSE, ...)
+\method{print}{summary.fmlogit.wtp}(x, digits = x$digits, signif.stars = FALSE, ...)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}, \code{"fmlogit.margins"},
@@ -76,20 +59,9 @@ or \code{"fmlogit.wtp"}.}
 Defaults to all available covariates. Unrecognised names are omitted
 with a warning.}
 
-\item{sepline}{Show estimates and their standard errors on separate rows
-in the formatted table?}
-
-\item{digits}{Number of significant digits for printing and formatted
-tables; defaults to four for bootstrap inference and three otherwise.
-Unformatted numeric results retain their precision.}
-
-\item{add.info}{Include details of the sample, baseline, or reported effects?}
-
-\item{list}{Return a structured summary instead of the formatted
-data frame? Used by fitted-model and margins summaries.}
-
-\item{sigcode}{Decreasing p-value thresholds for significance symbols in
-formatted tables. Printed model summaries use the usual R codes.}
+\item{digits}{Number of significant digits for printing. Defaults to four
+for bootstrap inference and three otherwise. Numeric results retain their
+full precision.}
 
 \item{print}{Also print the returned table?}
 
@@ -131,29 +103,21 @@ summaries follow the R option; bootstrap and effect summaries default to
 \code{FALSE}.}
 }
 \value{
-For fitted models, a structured summary containing a stacked numeric
-coefficient table in \code{coefficients}, per-outcome numeric \code{tables},
-a \code{response} diagnostics table, and optimisation and inference metadata.
-It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
-\code{df.null}, \code{aic}, \code{nobs}, and \code{timings}. The \code{estimates}
-field contains a formatted table, and
-\code{list = FALSE} returns the formatted data frame.
-For margins, an object of class \code{summary.fmlogit.margins} with a
-long data frame in \code{table},
-retaining numeric estimates and, when computed, SEs, z statistics and
-p-values. It also contains \code{description}, \code{nobs}, the evaluation
-profile in \code{at}, discrete-change endpoints in \code{contrasts},
-unformatted numeric \code{tables}, and \code{timings}. The \code{estimates}
-field and \code{list = FALSE} provide formatted tables.
-For aggregates without SEs, a matrix of point estimates; with SEs, a
-data frame or, when \code{sepline = TRUE}, a character vector. These
-formats are retained, with class \code{summary.fmlogit.wtp} and compact
-display metadata in attributes.
-Fitted-model and margins lists also contain \code{se.method} and compact
-\code{inference} metadata. All returned tables carry attributes
-\code{se.method}, \code{inference}, \code{tables} (unformatted numeric
-estimates), \code{timings}, and, where available, \code{vcov.full} and
-\code{bootstrap}.
+Each method returns a list with numeric results and inference details.
+A \code{summary.fmlogit} has a coefficient matrix in \code{coefficients},
+per-outcome matrices in \code{tables}, and share diagnostics in \code{response}.
+It also includes the quasi-deviances, degrees of freedom, AIC, observation
+count and optimiser details.
+A \code{summary.fmlogit.margins} has a data frame in \code{table}, with one
+row per covariate and outcome, and the results by covariate in \code{tables}.
+A \code{summary.fmlogit.wtp} has a data frame in \code{table}, with one row
+per covariate, and the supplied outcome \code{values}.
+Effect summaries describe how the effects were evaluated in \code{description},
+including the profile in \code{at} or discrete endpoints in \code{contrasts}
+where applicable.
+All summaries contain \code{se.method}, \code{inference}, and \code{timings}.
+Attributes retain these fields, the underlying numeric \code{tables} and,
+where available, \code{vcov.full}, \code{cov.list} and \code{bootstrap}.
 }
 \description{
 Generate tables of coefficient estimates, partial effects, and aggregates
@@ -179,8 +143,7 @@ at the mean or a supplied profile. For effects at a profile, its covariate
 values are shown; discrete changes also show their endpoints. The table
 contains one row per covariate and outcome, with separate columns for the
 term, outcome and estimate, followed by SE, z statistic and p-value when
-available. Numeric fields retain their precision; rounding affects only
-the display and the formatted tables.
+available. Rounding and significance symbols are applied when printing.
 The SE method is stated separately: analytical delta-method inference
 identifies the coefficient covariance, Krinsky-Robb inference also gives
 the number of draws, and bootstrap inference reports the refits used.
@@ -197,15 +160,12 @@ p-value uses the normal approximation. These tests are separate from the
 percentile intervals. The saved coefficient or effect draws are reused
 when the confidence level or printing precision changes.
 The expanded numeric table is in \code{coefficients} for model summaries,
-\code{table} for margins, and \code{attr(result, "summary")$table} for
-valued aggregates. The \code{tables} field and attribute retain the original
-numeric estimates, SEs and Wald tests.
+and in \code{table} for margins and valued aggregates. The \code{tables}
+attribute retains the original numeric estimates, SEs and Wald tests.
 
 Valued aggregates use the same presentation, with one row per covariate.
 The explanation describes the effect on the valued aggregate, and the
-supplied outcome values are shown separately. Numeric results remain
-available through \code{attr(result, "tables")}; attributes also retain
-the description, supplied values, profile, contrasts and inference details.
+supplied outcome values are shown separately.
 Printing the aggregate object directly gives the same compact display.
 
 Fitted-model summaries use saved bootstrap refits by default when available.
@@ -289,7 +249,7 @@ y <- cbind(base = 0.3 + 0.05*x$income,
 fit <- fmlogit(y, x, method = "NR")
 summary(fit)
 margins <- effects.fmlogit(fit)
-summary(margins, list = FALSE)
+summary(margins)
 summary(wtp(margins, wtp.vec = c(0, 100)))
 sim <- simulatedShares(N = 40, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
@@ -299,20 +259,19 @@ summary(fit)
 summary(fit)$coefficients
 summary(fit)$tables
 
-# Selected covariates, with standard errors on separate rows
-summary(fit, varlist = c("x1", "x2"), sepline = TRUE,
-        digits = 4, list = FALSE, add.info = FALSE)
+# Show selected covariates to four significant digits
+summary(fit, varlist = c("x1", "x2"), digits = 4)
 
 # Summarise average marginal effects
 ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
 summary(ame)
 summary(ame)$table
-summary(ame, varlist = "x1", digits = 4, list = FALSE)
+summary(ame, varlist = "x1", digits = 4)
 
 # Summarise effects on a valued aggregate
 aggregate <- wtp(ame, wtp.vec = c(0, 10, 20))
 summary(aggregate)
-summary(aggregate, sepline = TRUE, digits = 4)
+summary(aggregate)$table
 
 # Compare coefficient inference without changing the fit
 hc <- summary(fit, se = "HC1")

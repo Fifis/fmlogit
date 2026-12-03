@@ -123,7 +123,7 @@ estimates form one row, with covariates in columns.
 Bootstrap summaries also show the bootstrap mean, bootstrap SE and percentile
 confidence limits at the level selected through \code{summary()}.
 The expanded numeric table is available in
-\code{attr(summary(result), "summary")$table}.
+\code{summary(result)$table}.
 
 A marginal estimate is in value units per unit of the covariate; it is a
 local derivative, not an exact finite change. A discrete estimate is the
