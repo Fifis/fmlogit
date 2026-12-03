@@ -19,6 +19,7 @@ RdMacros: Rdpack
 Suggests:
     car,
     lmtest,
+    marginaleffects (>= 1.0.0),
     sandwich,
     testthat (>= 3.0.0),
     knitr,

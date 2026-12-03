@@ -8,8 +8,9 @@
 #'
 #' @param x An \code{"fmlogit.margins"} object computed with
 #'   \code{marg.type = "aveacr"}, or an \code{"fmlogit"} fit for aggregate plots.
-#' @param varlist Covariate names to plot, in the desired order. Defaults to
-#'   all available effects, excluding the intercept for a fitted model.
+#' @param varlist Covariate names or displayed effect labels, in the desired
+#'   order. Covariate names select all their groups. Defaults to all available
+#'   effects, excluding the intercept for a fitted model.
 #' @param x.data,y Optional design and observed-share matrices, such as
 #'   \code{fit$x} and \code{fit$y}, aligned with the retained observations.
 #'   Used by the margins method for named axes or groups.
@@ -124,7 +125,7 @@ plot.fmlogit.margins <- function(x, varlist = NULL, x.data = NULL, y = NULL,
   xnames <- colnames(object$effects)
   ynames <- rownames(object$effects)
   if (is.null(varlist)) varlist <- xnames
-  varlist <- plotVariables(varlist, xnames)
+  varlist <- plotVariables(varlist, xnames, object$evaluation)
 
   if (sum(c(!is.null(against), !is.null(against.x), !is.null(against.y))) > 1L) {
     stop("Supply only one of 'against', 'against.x', and 'against.y'.")
@@ -237,13 +238,13 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
 }
 
 # Both methods use these helpers to select variables and draw plots.
-plotVariables <- function(varlist, xnames) {
+plotVariables <- function(varlist, xnames, evaluation = NULL) {
   if (is.null(varlist)) varlist <- setdiff(xnames, "(Intercept)")
-  if (!is.character(varlist) || !length(varlist) || anyNA(varlist) ||
-      anyDuplicated(varlist) || anyNA(match(varlist, xnames))) {
+  columns <- marginTerms(varlist, xnames, evaluation)
+  if (!is.character(varlist) || !length(varlist) || anyNA(columns) || anyDuplicated(columns)) {
     stop("'varlist' must contain distinct, recognised covariate names.")
   }
-  varlist
+  xnames[columns]
 }
 
 plotColumn <- function(data, column, N) {
@@ -288,7 +289,7 @@ drawEffects <- function(against, effects.mat, se = NULL, group = NULL, mfrow = N
                    main = main[panel], ylim = limits, ...)
     graphics::abline(h = 0, col = "grey70", lty = 3)
     for (level in seq_len(n.groups)) {
-      i <- which(group == levels(group)[level])
+      i <- which(group == levels(group)[level] & is.finite(effects.mat[, panel]))
       i <- i[order(against[i])]
       if (!is.null(se)) {
         graphics::segments(against[i], effects.mat[i, panel] - se[i, panel],

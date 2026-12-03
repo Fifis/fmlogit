@@ -2,12 +2,14 @@
 #'
 #' @description
 #' Calculates marginal derivatives or discrete changes in the fitted shares of
-#' a fractional multinomial logit model, either at the weighted mean of the
-#' design values or averaged over the retained observations.
+#' a fractional multinomial logit model at reference profiles or averaged
+#' over observations. A single call can evaluate several profiles and groups
+#' and estimate their joint covariance.
 #'
 #' @param object An object of class \code{"fmlogit"}.
 #' @param effect Either \code{"marginal"} for derivatives or \code{"discrete"}
-#'   for changes from the minimum to the maximum among positive-weight rows.
+#'   for changes between endpoints. By default these are the fitted sample's
+#'   minimum and maximum among positive-weight rows.
 #' @param marg.type Either \code{"atmean"} (the default) to evaluate effects at
 #'   the weighted mean of the design values, or \code{"aveacr"} for weighted
 #'   average effects.
@@ -19,9 +21,17 @@
 #' @param varlist Character vector of column names in \code{object$x}, in the
 #'   desired output order. By default, all columns except the first, intercept
 #'   column are selected. Use \code{"(Intercept)"} to select the intercept.
-#' @param at Optional finite numeric vector of length \code{K - 1}, giving the
-#'   non-intercept design values in the order of \code{colnames(object$x)[-1]}.
-#'   Available only with \code{marg.type = "atmean"}.
+#' @param at A named numeric vector, matrix or data frame of design values.
+#'   In a matrix or data frame, each row is a profile and its row name labels
+#'   that profile. Name the columns to change and omit the intercept.
+#'   An unnamed vector of all non-intercept design values in model order is
+#'   also accepted for \code{marg.type = "atmean"}.
+#' @param by A design column name or a grouping vector in original or retained
+#'   row order. Each group uses its own normalised weights.
+#' @param endpoints For \code{effect = "discrete"}, a named list of
+#'   \code{c(from, to)} pairs for selected covariates. An entry can also be a
+#'   two-column matrix with one pair per profile in \code{at} order.
+#'   The effect is the fitted share at \code{to} minus that at \code{from}.
 #' @param R Number of joint coefficient draws for Krinsky-Robb simulation,
 #'   or the requested number of bootstrap replications when no
 #'   saved bootstrap is available. Defaults to 1000; must be an integer of at
@@ -47,23 +57,31 @@
 #' \deqn{p_{ij} = \frac{\exp(x_i' \beta_j)}{\sum_h \exp(x_i' \beta_h)},}
 #' \deqn{\frac{\partial p_{ij}}{\partial x_{ik}} =
 #'   p_{ij}\left(\beta_{jk} - \sum_h p_{ih}\beta_{hk}\right).}
-#' Discrete effects replace design column \eqn{k} by its observed minimum and
-#' maximum, keeping all other columns fixed, and take the difference between
-#' the resulting shares.
+#' Discrete effects replace design column \eqn{k} by each endpoint, keeping
+#' all other columns fixed, and take the difference between the resulting
+#' shares. For a centred one-unit change about \eqn{a}, supply
+#' \code{a + c(-0.5, 0.5)}. For a centred standard-deviation change, multiply
+#' the offsets by the chosen standard deviation.
 #' Effects sum to zero across outcomes because the fitted shares sum to one.
 #'
 #' Both summaries inherit \code{object$weights}, normalised to sum to one.
-#' For \code{"atmean"}, the reference profile uses weighted design means,
-#' unless \code{at} supplies their values. For \code{"aveacr"}, the effects are
-#' computed for each retained observation and then averaged with these weights.
-#' Discrete endpoints are the minimum and maximum among positive-weight rows.
-#' Individual effects remain unweighted, including those for zero-weight rows.
+#' For \code{"atmean"}, each reference profile uses weighted design means
+#' for columns omitted from \code{at}. For \code{"aveacr"}, the supplied
+#' values are set for every row and other columns retain their observed values.
+#' When grouping, the means and averages use observations within each group.
+#' Every profile is evaluated for every group. The default discrete endpoints
+#' are shared across groups and use the full positive-weight fitting sample.
+#' Individual effects are unweighted, including those for zero-weight rows.
 #' Effects refer to processed design columns. For factor indicators and
 #' interactions, changing one column does not reconstruct the original data
 #' or update related design columns.
 #'
 #' Analytical standard errors use the exact Jacobian of the requested effects
-#' and the selected full joint coefficient covariance.
+#' and the selected full joint coefficient covariance. All profiles and groups
+#' share the same covariance or coefficient draws. Use \code{coef()} and
+#' \code{vcov()} on the effects object to form differences between profiles
+#' or groups. For two estimates \eqn{a} and \eqn{b}, the variance of their
+#' difference is \eqn{\mathrm{Var}(a) + \mathrm{Var}(b) - 2\mathrm{Cov}(a,b)}.
 #' See \code{\link{fmlogit}} for the finite-sample multipliers and their
 #' parameter count. Krinsky-Robb draws the non-baseline coefficient vector
 #' jointly from its estimated normal distribution and uses the ordinary
@@ -131,23 +149,31 @@
 #'
 #' @return An object of class \code{"fmlogit.margins"} with:
 #' \describe{
-#' \item{effects}{A \code{J}-by-selected-covariates matrix of effects.}
+#' \item{effects}{A matrix with one row per outcome and one column per
+#'   covariate, profile and group combination.}
+#' \item{evaluation}{A table identifying the covariate, profile and group
+#'   for each effects column, in that order.}
+#' \item{profiles, contrasts}{Resolved reference profiles for \code{"atmean"}
+#'   and the endpoints used for discrete effects, respectively.}
 #' \item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
 #' \item{ztable}{A named list of estimate, standard error, z statistic and p-value
 #'   tables, present when standard errors are requested.}
 #' \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
-#'   matrices, present for \code{marg.type = "aveacr"}.}
+#'   matrices, present for \code{marg.type = "aveacr"}. For each group the rows
+#'   outside that group contain \code{NA}.}
 #' \item{weights}{The retained observation weights inherited from the fit.}
 #' \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
 #'   between outcome effects for each selected covariate, present when standard
 #'   errors are requested. These are used for inference on aggregate effects in
 #'   \code{wtp()}.}
-#' \item{vcov.full}{Joint effect covariance, ordered by covariate and then outcome.}
+#' \item{vcov.full}{Joint effect covariance in the same order as \code{coef()}
+#'   on the effects object, by group, profile, covariate and outcome, with
+#'   outcome varying fastest.}
 #' \item{jacobian}{Exact effect Jacobian for analytical inference.}
 #' \item{se.method, coefficient.se.method}{Selected effect and coefficient methods.}
 #' \item{R}{Successful bootstrap replications or Krinsky-Robb draws, otherwise zero.}
 #' \item{bootstrap.estimates}{A matrix with one row per successful bootstrap
-#'   replication, ordered by covariate and then outcome. Present for bootstrap
+#'   replication, in the same order as the joint covariance. Present for bootstrap
 #'   inference and reused for percentile confidence intervals.}
 #' \item{timings}{Elapsed seconds for optimisation and any bootstrap or
 #'   simulation work used in producing the object.}
@@ -185,6 +211,19 @@
 #'                       at = c(0, 0), se = "KR1", R = 50)
 #' summary(de)
 #'
+#' # A one-unit change in x1 at two reference profiles for x2
+#' profiles <- data.frame(x2 = c(-1, 1), row.names = c("low", "high"))
+#' change <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
+#'                           at = profiles, endpoints = list(x1 = c(-0.5, 0.5)),
+#'                           se = TRUE)
+#' ids <- c(1L, 1L + nrow(change$effects))
+#' difference <- c(-1, 1)
+#' c(estimate = sum(difference * coef(change)[ids]),
+#'   se = sqrt(drop(crossprod(difference, vcov(change)[ids, ids] %*% difference))))
+#'
+#' # Average marginal effects within groups of observations
+#' effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", by = sim$x[, "x2"] > 0)
+#'
 #' # Marginal effects for individual observations
 #' head(ame$marg.list$x1)
 effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
@@ -192,7 +231,7 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
                             varlist = NULL, at = NULL, R = 1000, seed = 1,
                             cluster = NULL, parallel = c("no", "multicore", "snow"),
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
-                            progress = interactive(), ...) {
+                            progress = interactive(), ..., by = NULL, endpoints = NULL) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
     stop("'progress' must be TRUE or FALSE.")
@@ -209,8 +248,6 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   } else {
     stop("'se' must be TRUE, FALSE, HC0, HC1, CR0, CR1, KR0, KR1 or boot.")
   }
-  original.at <- at
-
   # theta stacks K coefficients for each non-baseline outcome, j = 2, ..., J.
   x <- object$x
   y <- object$y
@@ -225,7 +262,6 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     stop("'object' must contain the current fmlogit design and coefficients.")
   }
   weights <- fitWeights(object)
-  positive <- weights > 0
   xnames <- colnames(x)
   ynames <- colnames(y)
   if (is.null(varlist)) varlist <- xnames[-1L]
@@ -237,42 +273,18 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   if (anyNA(var.col.no)) stop("Unrecognised covariate names in 'varlist'.")
   n.vars <- length(var.col.no)
 
-  if (!is.null(at) && marg.type != "atmean") {
-    stop("'at' is only supported for 'marg.type = \"atmean\"'.")
-  }
-  marg.type.out <- if (marg.type == "aveacr") {
-    "weighted average across observations,"
-  } else if (is.null(at)) {
-    "at the weighted mean,"
-  } else {
-    "at the evaluation point,"
-  }
-  x.eval <- x
-  if (marg.type == "atmean") {
-    if (is.null(at)) at <- weightedColMeans(x[, -1L, drop = FALSE], weights)
-    if (!is.numeric(at) || !is.null(dim(at)) || length(at) != K-1L ||
-        any(!is.finite(at))) {
-      stop("'at' must be a finite numeric vector of length K - 1, excluding the intercept.")
-    }
-    x.eval <- matrix(c(1, at), nrow = 1L, dimnames = list(NULL, xnames))
-  }
-  eval.weights <- 1
-  if (marg.type == "aveacr") {
-    eval.weights <- weights/max(weights)
-    eval.weights <- eval.weights/sum(eval.weights)
-  }
-  endpoints <- if (effect == "discrete") {
-    lapply(var.col.no, function(k) range(x[positive, k]))
-  } else NULL
-  atEndpoint <- function(v, end) {
-    design <- x.eval
-    design[, var.col.no[v]] <- endpoints[[v]][end]
-    design
+  cells <- marginEvaluations(object, weights, varlist, at, by, endpoints, effect, marg.type)
+  labels <- rownames(cells$evaluation)
+  atEndpoint <- function(x.eval, v, value) {
+    x.eval[, var.col.no[v]] <- value
+    x.eval
   }
   coef.blocks <- lapply(seq_len(J-1L), function(j) seq_len(K) + (j-1L)*K)
 
   # All methods evaluate the same statistic at the original design and weights.
-  evaluate <- function(theta, keep = FALSE, derivatives = FALSE) {
+  evaluate <- function(evaluation, theta, keep = FALSE, derivatives = FALSE) {
+    x.eval <- evaluation$x
+    eval.weights <- evaluation$weights
     effects.mat <- matrix(NA_real_, J, n.vars, dimnames = list(ynames, varlist))
     marg.list <- if (keep) stats::setNames(vector("list", n.vars), varlist) else NULL
     jacobian <- if (derivatives) matrix(0, J*n.vars, d) else NULL
@@ -304,36 +316,51 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
           }
         }
       } else {
-        x.min <- atEndpoint(v, 1L)
-        x.max <- atEndpoint(v, 2L)
-        p.min <- softmax(theta, x.min, J)$p
-        p.max <- softmax(theta, x.max, J)$p
-        marg.mat <- p.max - p.min
+        x.from <- atEndpoint(x.eval, v, evaluation$endpoints[v, 1L])
+        x.to <- atEndpoint(x.eval, v, evaluation$endpoints[v, 2L])
+        p.from <- softmax(theta, x.from, J)$p
+        p.to <- softmax(theta, x.to, J)$p
+        marg.mat <- p.to - p.from
         if (derivatives) {
           for (l in seq.int(2L, J)) {
             # d p_j/d beta_lq = p_j(1{j=l}-p_l)x_q at each endpoint.
-            a.min <- -p.min*p.min[, l]
-            a.max <- -p.max*p.max[, l]
-            a.min[, l] <- a.min[, l] + p.min[, l]
-            a.max[, l] <- a.max[, l] + p.max[, l]
+            a.from <- -p.from*p.from[, l]
+            a.to <- -p.to*p.to[, l]
+            a.from[, l] <- a.from[, l] + p.from[, l]
+            a.to[, l] <- a.to[, l] + p.to[, l]
             columns <- coef.blocks[[l-1L]]
-            jacobian[block, columns] <- t(crossprod(x.max, a.max*eval.weights) -
-                                         crossprod(x.min, a.min*eval.weights))
+            jacobian[block, columns] <- t(crossprod(x.to, a.to*eval.weights) -
+                                         crossprod(x.from, a.from*eval.weights))
           }
         }
       }
       effects.mat[, v] <- crossprod(eval.weights, marg.mat)
       if (keep) {
-        dimnames(marg.mat) <- list(rownames(x.eval), ynames)
+        rows <- evaluation$rows
+        if (length(rows) < N) {
+          individual <- matrix(NA_real_, N, J)
+          individual[rows, ] <- marg.mat
+          marg.mat <- individual
+        }
+        dimnames(marg.mat) <- list(rownames(x), ynames)
         marg.list[[v]] <- marg.mat
       }
     }
     list(effects = effects.mat, marg.list = marg.list, jacobian = jacobian)
   }
 
-  # At one profile, evaluate all coefficient draws together instead of
-  # running a full effect evaluation separately for each draw.
-  evaluateProfileDraws <- function(theta) {
+  evaluateAll <- function(theta, keep = FALSE, derivatives = FALSE) {
+    results <- lapply(cells$design, evaluate, theta = theta, keep = keep, derivatives = derivatives)
+    effects <- do.call(cbind, lapply(results, "[[", "effects"))
+    colnames(effects) <- labels
+    list(effects = effects,
+         marg.list = if (keep) stats::setNames(do.call(c, lapply(results, "[[", "marg.list")), labels),
+         jacobian = if (derivatives) do.call(rbind, lapply(results, "[[", "jacobian")))
+  }
+
+  # Evaluate all coefficient draws together at each reference profile.
+  evaluateProfileDraws <- function(evaluation, theta) {
+    x.eval <- evaluation$x
     sharesAt <- function(design) {
       eta <- vapply(coef.blocks, function(columns) {
         drop(theta[, columns, drop = FALSE] %*% drop(design))
@@ -342,7 +369,11 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     }
     if (effect == "marginal") p <- sharesAt(x.eval)
     by.variable <- lapply(seq_len(n.vars), function(v) {
-      if (effect == "discrete") return(sharesAt(atEndpoint(v, 2L)) - sharesAt(atEndpoint(v, 1L)))
+      if (effect == "discrete") {
+        x.from <- atEndpoint(x.eval, v, evaluation$endpoints[v, 1L])
+        x.to <- atEndpoint(x.eval, v, evaluation$endpoints[v, 2L])
+        return(sharesAt(x.to) - sharesAt(x.from))
+      }
       columns <- var.col.no[v] + seq.int(0L, J-2L)*K
       beta.k <- cbind(0, unname(theta[, columns, drop = FALSE]))
       p * (beta.k - rowSums(p*beta.k))
@@ -365,9 +396,10 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     se.method <- if (is.null(requested.method)) object$se.method else requested.method
   }
   analytical <- se.method %in% c("HC0", "HC1", "CR0", "CR1")
-  result <- evaluate(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
+  result <- evaluateAll(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
   outlist <- list(effects = result$effects, se = NULL, weights = weights,
-                   timings = object$timings)
+                   evaluation = cells$evaluation, profiles = cells$profiles,
+                   contrasts = cells$contrasts, timings = object$timings)
   draws <- 0L
   if (has.se) {
     coefficient.vcov <- object$vcov.full
@@ -413,11 +445,11 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
       bar <- if (se.method == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
       on.exit(if (!is.null(bar)) close(bar), add = TRUE)
       if (marg.type == "atmean" && is.null(bar)) {
-        marg.draws <- evaluateProfileDraws(theta.draws)
+        marg.draws <- do.call(cbind, lapply(cells$design, evaluateProfileDraws, theta = theta.draws))
       } else {
         marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
         for (r in seq_len(draws)) {
-          marg.draws[r, ] <- evaluate(theta.draws[r, ])$effects
+          marg.draws[r, ] <- evaluateAll(theta.draws[r, ])$effects
           if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
         }
       }
@@ -429,26 +461,25 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
         outlist$bootstrap.estimates <- marg.draws
       } else outlist$timings["simulation"] <- draw.time
     }
-    effect.names <- unlist(lapply(varlist, function(variable) paste(ynames, variable, sep = ":")),
-                            use.names = FALSE)
+    effect.names <- marginEffectNames(outlist$effects)
     dimnames(effect.vcov) <- list(effect.names, effect.names)
     if (se.method == "boot") colnames(outlist$bootstrap.estimates) <- effect.names
     if (analytical) {
       dimnames(outlist$jacobian) <- list(effect.names, colnames(coefficient.vcov))
     }
-    cov.list <- lapply(seq_len(n.vars), function(v) {
+    cov.list <- lapply(seq_along(labels), function(v) {
       block <- seq_len(J) + (v-1L)*J
       vcov.k <- effect.vcov[block, block, drop = FALSE]
       dimnames(vcov.k) <- list(ynames, ynames)
       vcov.k
     })
-    names(cov.list) <- varlist
-    se.mat <- matrix(sqrt(pmax(0, diag(effect.vcov))), J, n.vars,
+    names(cov.list) <- labels
+    se.mat <- matrix(sqrt(pmax(0, diag(effect.vcov))), J, length(labels),
                      dimnames = dimnames(outlist$effects))
-    tabout <- lapply(varlist, function(variable) {
+    tabout <- lapply(labels, function(variable) {
       waldTable(outlist$effects[, variable], se.mat[, variable])
     })
-    names(tabout) <- varlist
+    names(tabout) <- labels
     outlist$se <- se.mat
     outlist$ztable <- tabout
     outlist$cov.list <- cov.list
@@ -460,7 +491,10 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   outlist$coefficient.se.method <- object$se.method
   outlist$model <- object
   outlist$specification <- list(effect = effect, marg.type = marg.type,
-                                varlist = varlist, at = original.at)
+                                varlist = varlist, at = at, by = by, endpoints = endpoints)
+  marg.type.out <- if (!is.null(by) || !is.null(dim(at))) "by profile or group,"
+    else if (marg.type == "aveacr") "weighted average across observations,"
+    else if (is.null(at)) "at the weighted mean," else "at the evaluation point,"
   inference.out <- switch(se.method,
     HC0 = "analytical HC0 standard error calculated",
     HC1 = "analytical HC1 standard error calculated",
@@ -472,4 +506,21 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     "standard error not computed")
   outlist$expl <- paste(effect, "effect", marg.type.out, inference.out)
   structure(outlist, class = "fmlogit.margins")
+}
+
+#' @rdname effects.fmlogit
+#' @method coef fmlogit.margins
+#' @exportS3Method NULL
+coef.fmlogit.margins <- function(object, ...) {
+  stats::setNames(as.vector(object$effects), marginEffectNames(object$effects))
+}
+
+#' @rdname effects.fmlogit
+#' @method vcov fmlogit.margins
+#' @exportS3Method NULL
+vcov.fmlogit.margins <- function(object, ...) object$vcov.full
+
+marginEffectNames <- function(effects) {
+  make.unique(paste(rep(rownames(effects), times = ncol(effects)),
+                    rep(colnames(effects), each = nrow(effects)), sep = ":"))
 }

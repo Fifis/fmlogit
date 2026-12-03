@@ -9,7 +9,8 @@
 #' @param wtp.vec Finite numeric vector of length \code{J}, in the outcome order
 #'   of \code{rownames(object$effects)}, with the baseline first. Values are
 #'   matched by position, even when the vector has names.
-#' @param varlist Covariate names to select, in the desired output order.
+#' @param varlist Covariate names or displayed effect labels, in the desired
+#'   output order. Covariate names select all their profiles and groups.
 #'   Defaults to all columns of \code{object$effects}.
 #' @param indv.obs Also return effects for each observation? Requires margins
 #'   computed with \code{marg.type = "aveacr"}.
@@ -225,11 +226,12 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   J <- nrow(object$effects)
   xnames <- colnames(object$effects)
   if (length(varlist) == 0L) varlist <- xnames
-  var.col.no <- match(varlist, xnames)
+  var.col.no <- marginTerms(varlist, xnames, object$evaluation)
   if (!is.character(varlist) || !length(varlist) ||
-      anyNA(var.col.no) || anyDuplicated(varlist)) {
+      anyNA(var.col.no) || anyDuplicated(var.col.no)) {
     stop("'varlist' must contain distinct names from 'object$effects'.")
   }
+  varlist <- xnames[var.col.no]
   n.vars <- length(var.col.no)
   if (!is.numeric(wtp.vec) || !is.null(dim(wtp.vec)) ||
       length(wtp.vec) != J || any(!is.finite(wtp.vec))) {

@@ -2,6 +2,8 @@
 % Please edit documentation in R/marginals.R
 \name{effects.fmlogit}
 \alias{effects.fmlogit}
+\alias{coef.fmlogit.margins}
+\alias{vcov.fmlogit.margins}
 \title{Partial effects of the covariates}
 \usage{
 \method{effects}{fmlogit}(
@@ -18,14 +20,21 @@
   ncpus = getOption("boot.ncpus", 1L),
   cl = NULL,
   progress = interactive(),
-  ...
+  ...,
+  by = NULL,
+  endpoints = NULL
 )
+
+\method{coef}{fmlogit.margins}(object, ...)
+
+\method{vcov}{fmlogit.margins}(object, ...)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}.}
 
 \item{effect}{Either \code{"marginal"} for derivatives or \code{"discrete"}
-for changes from the minimum to the maximum among positive-weight rows.}
+for changes between endpoints. By default these are the fitted sample's
+minimum and maximum among positive-weight rows.}
 
 \item{marg.type}{Either \code{"atmean"} (the default) to evaluate effects at
 the weighted mean of the design values, or \code{"aveacr"} for weighted
@@ -41,9 +50,11 @@ simulation, or \code{"boot"} for bootstrap standard errors. The options
 desired output order. By default, all columns except the first, intercept
 column are selected. Use \code{"(Intercept)"} to select the intercept.}
 
-\item{at}{Optional finite numeric vector of length \code{K - 1}, giving the
-non-intercept design values in the order of \code{colnames(object$x)[-1]}.
-Available only with \code{marg.type = "atmean"}.}
+\item{at}{A named numeric vector, matrix or data frame of design values.
+In a matrix or data frame, each row is a profile and its row name labels
+that profile. Name the columns to change and omit the intercept.
+An unnamed vector of all non-intercept design values in model order is
+also accepted for \code{marg.type = "atmean"}.}
 
 \item{R}{Number of joint coefficient draws for Krinsky-Robb simulation,
 or the requested number of bootstrap replications when no
@@ -70,27 +81,43 @@ evaluations? Defaults to \code{interactive()}; use \code{TRUE} in scripts
 or \code{FALSE} to suppress the bars.}
 
 \item{...}{Unused additional arguments.}
+
+\item{by}{A design column name or a grouping vector in original or retained
+row order. Each group uses its own normalised weights.}
+
+\item{endpoints}{For \code{effect = "discrete"}, a named list of
+\code{c(from, to)} pairs for selected covariates. An entry can also be a
+two-column matrix with one pair per profile in \code{at} order.
+The effect is the fitted share at \code{to} minus that at \code{from}.}
 }
 \value{
 An object of class \code{"fmlogit.margins"} with:
 \describe{
-\item{effects}{A \code{J}-by-selected-covariates matrix of effects.}
+\item{effects}{A matrix with one row per outcome and one column per
+covariate, profile and group combination.}
+\item{evaluation}{A table identifying the covariate, profile and group
+for each effects column, in that order.}
+\item{profiles, contrasts}{Resolved reference profiles for \code{"atmean"}
+and the endpoints used for discrete effects, respectively.}
 \item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
 \item{ztable}{A named list of estimate, standard error, z statistic and p-value
 tables, present when standard errors are requested.}
 \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
-matrices, present for \code{marg.type = "aveacr"}.}
+matrices, present for \code{marg.type = "aveacr"}. For each group the rows
+outside that group contain \code{NA}.}
 \item{weights}{The retained observation weights inherited from the fit.}
 \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
 between outcome effects for each selected covariate, present when standard
 errors are requested. These are used for inference on aggregate effects in
 \code{wtp()}.}
-\item{vcov.full}{Joint effect covariance, ordered by covariate and then outcome.}
+\item{vcov.full}{Joint effect covariance in the same order as \code{coef()}
+on the effects object, by group, profile, covariate and outcome, with
+outcome varying fastest.}
 \item{jacobian}{Exact effect Jacobian for analytical inference.}
 \item{se.method, coefficient.se.method}{Selected effect and coefficient methods.}
 \item{R}{Successful bootstrap replications or Krinsky-Robb draws, otherwise zero.}
 \item{bootstrap.estimates}{A matrix with one row per successful bootstrap
-replication, ordered by covariate and then outcome. Present for bootstrap
+replication, in the same order as the joint covariance. Present for bootstrap
 inference and reused for percentile confidence intervals.}
 \item{timings}{Elapsed seconds for optimisation and any bootstrap or
 simulation work used in producing the object.}
@@ -101,8 +128,9 @@ so a summary can select a different inference method.}
 }
 \description{
 Calculates marginal derivatives or discrete changes in the fitted shares of
-a fractional multinomial logit model, either at the weighted mean of the
-design values or averaged over the retained observations.
+a fractional multinomial logit model at reference profiles or averaged
+over observations. A single call can evaluate several profiles and groups
+and estimate their joint covariance.
 }
 \details{
 With the first outcome normalised to \eqn{\beta_1 = 0}{beta_1 = 0}, the
@@ -110,23 +138,31 @@ conditional mean shares and their marginal derivatives are
 \deqn{p_{ij} = \frac{\exp(x_i' \beta_j)}{\sum_h \exp(x_i' \beta_h)},}
 \deqn{\frac{\partial p_{ij}}{\partial x_{ik}} =
   p_{ij}\left(\beta_{jk} - \sum_h p_{ih}\beta_{hk}\right).}
-Discrete effects replace design column \eqn{k} by its observed minimum and
-maximum, keeping all other columns fixed, and take the difference between
-the resulting shares.
+Discrete effects replace design column \eqn{k} by each endpoint, keeping
+all other columns fixed, and take the difference between the resulting
+shares. For a centred one-unit change about \eqn{a}, supply
+\code{a + c(-0.5, 0.5)}. For a centred standard-deviation change, multiply
+the offsets by the chosen standard deviation.
 Effects sum to zero across outcomes because the fitted shares sum to one.
 
 Both summaries inherit \code{object$weights}, normalised to sum to one.
-For \code{"atmean"}, the reference profile uses weighted design means,
-unless \code{at} supplies their values. For \code{"aveacr"}, the effects are
-computed for each retained observation and then averaged with these weights.
-Discrete endpoints are the minimum and maximum among positive-weight rows.
-Individual effects remain unweighted, including those for zero-weight rows.
+For \code{"atmean"}, each reference profile uses weighted design means
+for columns omitted from \code{at}. For \code{"aveacr"}, the supplied
+values are set for every row and other columns retain their observed values.
+When grouping, the means and averages use observations within each group.
+Every profile is evaluated for every group. The default discrete endpoints
+are shared across groups and use the full positive-weight fitting sample.
+Individual effects are unweighted, including those for zero-weight rows.
 Effects refer to processed design columns. For factor indicators and
 interactions, changing one column does not reconstruct the original data
 or update related design columns.
 
 Analytical standard errors use the exact Jacobian of the requested effects
-and the selected full joint coefficient covariance.
+and the selected full joint coefficient covariance. All profiles and groups
+share the same covariance or coefficient draws. Use \code{coef()} and
+\code{vcov()} on the effects object to form differences between profiles
+or groups. For two estimates \eqn{a} and \eqn{b}, the variance of their
+difference is \eqn{\mathrm{Var}(a) + \mathrm{Var}(b) - 2\mathrm{Cov}(a,b)}.
 See \code{\link{fmlogit}} for the finite-sample multipliers and their
 parameter count. Krinsky-Robb draws the non-baseline coefficient vector
 jointly from its estimated normal distribution and uses the ordinary
@@ -214,6 +250,19 @@ summary(ame)
 de <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
                       at = c(0, 0), se = "KR1", R = 50)
 summary(de)
+
+# A one-unit change in x1 at two reference profiles for x2
+profiles <- data.frame(x2 = c(-1, 1), row.names = c("low", "high"))
+change <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
+                          at = profiles, endpoints = list(x1 = c(-0.5, 0.5)),
+                          se = TRUE)
+ids <- c(1L, 1L + nrow(change$effects))
+difference <- c(-1, 1)
+c(estimate = sum(difference * coef(change)[ids]),
+  se = sqrt(drop(crossprod(difference, vcov(change)[ids, ids] \%*\% difference))))
+
+# Average marginal effects within groups of observations
+effects.fmlogit(fit, marg.type = "aveacr", varlist = "x1", by = sim$x[, "x2"] > 0)
 
 # Marginal effects for individual observations
 head(ame$marg.list$x1)

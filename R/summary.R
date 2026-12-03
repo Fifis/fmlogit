@@ -10,8 +10,9 @@
 #' @param object An object of class \code{"fmlogit"}, \code{"fmlogit.margins"},
 #'   or \code{"fmlogit.wtp"}.
 #' @param varlist Covariate names to select, in the desired output order.
-#'   Defaults to all available covariates. Unrecognised names are omitted
-#'   with a warning.
+#'   Defaults to all available covariates. For margins and valued effects,
+#'   a covariate name selects it across profiles and groups, and a displayed
+#'   label selects a single result. Unrecognised names are omitted with a warning.
 #' @param digits Number of significant digits for printing. Defaults to four
 #'   for bootstrap inference and three otherwise. Numeric results retain their
 #'   full precision.
@@ -300,7 +301,7 @@ summary.fmlogit.margins <- function(object, varlist = NULL, digits = 3,
   if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   ynames <- rownames(object$effects)
   xnames <- colnames(object$effects)
-  var.col.no <- summaryTerms(varlist, xnames)
+  var.col.no <- summaryTerms(varlist, xnames, object$evaluation)
   J <- length(ynames)
   n.vars <- length(var.col.no)
   varlist <- xnames[var.col.no]
@@ -335,7 +336,7 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, digits = 3,
   if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   has.se <- identical(colnames(object$wtp), c("Estimate", "Std. Error", "z value", "Pr(>|z|)"))
   xnames <- if (has.se) rownames(object$wtp) else colnames(object$wtp)
-  var.col.no <- summaryTerms(varlist, xnames)
+  var.col.no <- summaryTerms(varlist, xnames, object$evaluation)
   varlist <- xnames[var.col.no]
   if (has.se) {
     tables <- object$wtp[var.col.no, , drop = FALSE]
@@ -355,6 +356,8 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, digits = 3,
   if (!is.null(contrasts)) contrasts <- contrasts[varlist, , drop = FALSE]
   out <- list(table = tab, description = description, at = object$at, contrasts = contrasts,
               values = object$values, level = level, digits = digits)
+  if (!is.null(object$profiles)) out$profiles <- object$profiles
+  if (!is.null(object$evaluation)) out$evaluation <- object$evaluation[varlist, , drop = FALSE]
   out <- summaryMetadata(out, object, tables = tables)
   class(out) <- "summary.fmlogit.wtp"
   if (print) print(out)
@@ -362,8 +365,8 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, digits = 3,
 }
 
 # Keep the requested order and omit covariates absent from the model or effects.
-summaryTerms <- function(varlist, xnames) {
-  columns <- if (length(varlist)) match(varlist, xnames) else seq_along(xnames)
+summaryTerms <- function(varlist, xnames, evaluation = NULL) {
+  columns <- marginTerms(varlist, xnames, evaluation)
   if (anyNA(columns)) warning("Some requested covariates were not found and have been omitted.")
   columns <- columns[!is.na(columns)]
   if (!length(columns)) stop("No matching variables in 'varlist'.")

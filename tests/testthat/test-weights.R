@@ -61,3 +61,15 @@ test_that("Rescaling weights preserves simulated uncertainty with few clusters",
   comparison <- effects(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
   expect_equal(result$vcov.full, comparison$vcov.full, tolerance = 1e-6)
 })
+
+test_that("Effects in subgroups recombine using their total observation weights", {
+  fit <- weighted.fit
+  group <- ifelse(fit$x[, "x1"] > 0, "positive", "negative")
+  grouped <- effects(fit, marg.type = "aveacr", varlist = "x1", by = group)
+  overall <- effects(fit, marg.type = "aveacr", varlist = "x1")
+  weights <- tapply(fit$weights, group, sum)[as.character(grouped$evaluation$Group)]
+
+  expect_equal(drop(grouped$effects %*% as.numeric(weights/sum(weights))),
+               drop(overall$effects))
+  expect_gt(max(abs(grouped$effects[, 1L] - grouped$effects[, 2L])), 1e-5)
+})

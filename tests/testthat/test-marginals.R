@@ -74,3 +74,21 @@ test_that("Invalid effect requests report which setting to correct", {
   expect_error(effects(fit, se = "KR0", R = 1L), "at least two")
   expect_error(effects(fit, se = "KR0", seed = 1.5, R = 4L), "integer or NULL")
 })
+
+test_that("Explicit endpoints and repeat profiles share the correct covariance", {
+  fit <- margins.fit
+  at <- data.frame(indicator = c(0, 0, 1), row.names = c("low", "repeat", "high"))
+  ends <- rbind(c(-0.2, 0.4), c(-0.2, 0.4), c(0.2, 0.8))
+  result <- effects(fit, effect = "discrete", varlist = "income", at = at,
+                    endpoints = list(income = ends), se = "HC0")
+
+  low <- data.frame(income = ends[, 1L], indicator = at$indicator)
+  high <- data.frame(income = ends[, 2L], indicator = at$indicator)
+  share.diff <- as.matrix(predict(fit, high) - predict(fit, low))
+  expect_equal(unname(result$effects), unname(t(share.diff)))
+
+  J <- nrow(result$effects)
+  contrast <- cbind(diag(J), -diag(J), matrix(0, J, J))
+  expect_equal(contrast %*% vcov(result) %*% t(contrast), matrix(0, J, J))
+  expect_equal(summary(result, se = "HC1")$table$Estimate, summary(result)$table$Estimate)
+})

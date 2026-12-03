@@ -9,6 +9,8 @@
   for (generic in names(stats.methods)) {
     registerS3method(generic, "fmlogit", stats.methods[[generic]], envir = stats.ns)
   }
+  registerS3method("coef", "fmlogit.margins", coef.fmlogit.margins, envir = stats.ns)
+  registerS3method("vcov", "fmlogit.margins", vcov.fmlogit.margins, envir = stats.ns)
   registerSandwichMethods()
 }
 

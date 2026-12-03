@@ -57,3 +57,14 @@ test_that("A cross-outcome contrast works with singular cluster covariance", {
     expect_equal(test$Chisq[2L], drop(contrast %*% coef(model))^2/variance)
   }
 })
+
+test_that("marginaleffects reproduces weighted comparisons with cluster covariance", {
+  skip_if_not_installed("marginaleffects", minimum_version = "1.0.0")
+  endpoints <- range(grouped$x[weights(grouped) > 0, "x1"])
+  external <- withMarginaleffects(grouped, marginaleffects::avg_comparisons,
+                                   variables = list(x1 = endpoints), wts = weights(grouped))
+  native <- effects(grouped, effect = "discrete", varlist = "x1", marg.type = "aveacr", se = TRUE)
+  order <- match(rownames(native$effects), external$group)
+  expect_equal(external$estimate[order], unname(native$effects[, "x1"]))
+  expect_equal(external$std.error[order], unname(native$se[, "x1"]), tolerance = 1e-5)
+})

@@ -13,7 +13,8 @@ wtp(object, wtp.vec, varlist = NULL, indv.obs = FALSE)
 of \code{rownames(object$effects)}, with the baseline first. Values are
 matched by position, even when the vector has names.}
 
-\item{varlist}{Covariate names to select, in the desired output order.
+\item{varlist}{Covariate names or displayed effect labels, in the desired
+output order. Covariate names select all their profiles and groups.
 Defaults to all columns of \code{object$effects}.}
 
 \item{indv.obs}{Also return effects for each observation? Requires margins
