@@ -505,6 +505,13 @@ contain fractional values of binary variables and need not describe an
 actual observation. Wulff discusses why both summaries can be informative
 and why either can hide important variation.
 
+Printing marginal effects, or their summary, shows a compact table with one
+row for each covariate and outcome. A sentence above the table describes how
+the effects were evaluated. The SE method is stated separately, including
+the coefficient covariance, simulation draws or bootstrap refits, and cluster
+count where applicable. Effects at a profile show its covariate values;
+discrete changes show their endpoints.
+
 For example, calculate average marginal effects of the income index and
 average discrete changes in the urban factor (from 0 to 2 and from 1 to 2).
 First, calculate the continuous marginal effects with cluster-robust inference:
@@ -518,16 +525,21 @@ summary(ame)
 ```
 
 ```
-$estimates
-       home               travel               other              
-income "0.00505(0.00662)" "-0.111(0.00325)***" "0.106(0.00598)***"
+Marginal effects on expected shares are averaged over 100 observations using the
+model weights.
+Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
 
-$expl
-[1] "marginal effect weighted average across observations, Krinsky-Robb standard error calculated"
-
-$sigcode
-[1] "Significance code:  0.05 *  0.01 **  0.001 ***"
+   Term Outcome Estimate Std. Error z value Pr(>|z|)
+ income    home  0.00505    0.00662   0.762    0.446
+ income  travel -0.11100    0.00325 -34.100   <2e-16
+ income   other  0.10600    0.00598  17.700   <2e-16
 ```
+
+The returned summary keeps the unrounded long table in `$table`, with
+`Term` and `Outcome` identifying each row. `$tables` retains the numeric
+results by covariate, while `$at` and `$contrasts` retain the reference
+profile and change endpoints where relevant. The legacy `$estimates` field
+and `summary(ame, list = FALSE)` remain available.
 
 For the three-level factor, predict shares for every observation at each
 urbanisation level, keeping its income fixed. Change both dummy indicators
@@ -565,15 +577,15 @@ summary(effects.fmlogit(fit.cluster, effect = "discrete", varlist = "urban2",
 ```
 
 ```
-$estimates
-       home             travel             other              
-urban2 "0.146(0.0623)*" "0.168(0.0285)***" "-0.315(0.0783)***"
+Changes in expected shares from each covariate's minimum to its maximum are
+evaluated at the supplied covariate profile.
+Reference profile: income = 4, urban1 = 0, urban2 = 0
+Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
 
-$expl
-[1] "discrete effect at the evaluation point, Krinsky-Robb standard error calculated"
-
-$sigcode
-[1] "Significance code:  0.05 *  0.01 **  0.001 ***"
+   Term Outcome Contrast Estimate Std. Error z value Pr(>|z|)
+ urban2    home   0 -> 1    0.146     0.0623    2.35   0.0189
+ urban2  travel   0 -> 1    0.168     0.0285    5.90 3.56e-09
+ urban2   other   0 -> 1   -0.315     0.0783   -4.02 5.74e-05
 ```
 
 With `marg.type = "atmean"`, `at` supplies a custom reference profile:
@@ -689,9 +701,14 @@ summary(ame.delta, se = "HC")
 ```
 
 ```
-       home               travel               other              
-income "0.00505(0.00389)" "-0.111(0.00268)***" "0.106(0.00312)***"
-"marginal effect weighted average across observations, analytical HC standard error calculated"
+Marginal effects on expected shares are averaged over 100 observations using the
+model weights.
+Standard errors: delta method (HC0)
+
+   Term Outcome Estimate Std. Error z value Pr(>|z|)
+ income    home  0.00505    0.00389     1.3    0.195
+ income  travel -0.11100    0.00268   -41.4   <2e-16
+ income   other  0.10600    0.00312    33.9   <2e-16
 ```
 
 ```r
@@ -743,7 +760,7 @@ Call:
 (home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
 Baseline: home (coefficients fixed at zero)
-Standard errors: bootstrap (10 successful refits)
+Standard errors: bootstrap (10 successful refits; 20 clusters)
 
 Coefficients:
                    Estimate Std. Error z value Pr(>|z|)
@@ -768,12 +785,14 @@ summary(ame.boot)
 ```
 
 ```
-$estimates
-       home               travel               other              
-income "0.00505(0.00544)" "-0.111(0.00519)***" "0.106(0.00549)***"
+Marginal effects on expected shares are averaged over 100 observations using the
+model weights.
+Standard errors: bootstrap (10 successful refits; 20 clusters)
 
-$expl
-[1] "marginal effect weighted average across observations, bootstrap standard error calculated"
+   Term Outcome Estimate Std. Error z value Pr(>|z|)
+ income    home  0.00505    0.00544   0.929    0.353
+ income  travel -0.11100    0.00519 -21.400   <2e-16
+ income   other  0.10600    0.00549  19.300   <2e-16
 ```
 
 The pairs bootstrap draws complete observations with replacement: all
@@ -841,7 +860,7 @@ in the main process. Saved refits are reused without new optimisation;
 calculating bootstrap effects from them can display a separate evaluation bar.
 Supplying only `progress` to a summary retains its stored inference.
 
-The printed examples above select the simulation-based **Krinsky–Robb
+The first partial-effect examples select the simulation-based **Krinsky–Robb
 method** explicitly with `se = "KR"`. It draws the entire non-baseline
 coefficient vector from an estimated joint normal distribution using
 `vcov(fit)` and recomputes the
@@ -897,10 +916,20 @@ income -0.5798445 0.04272393 -13.57189 5.878588e-42
 ```
 
 ```r
-summary(valued_change)  # income -0.58(0.0427)***
+summary(valued_change)
 ```
 
 ```
+Marginal effects on the valued aggregate are averaged over 100 observations
+using the model weights.
+Outcome values: home = 0, travel = 10, other = 5
+Standard errors: Krinsky-Robb (1000 draws; CR0 coefficient covariance; 20 clusters)
+
+   Term Estimate Std. Error z value Pr(>|z|)
+ income    -0.58     0.0427   -13.6   <2e-16
+```
+
+```r
 png("man/figures/weighted-aggregate.png", 400, 300, type = "cairo")
 curve <- plot(
   fit.cluster, wtp.vec = values, varlist = "income", against = "income",
@@ -910,6 +939,13 @@ dev.off()
 ```
 
 ![Combined marginal effects of income](man/figures/weighted-aggregate.png)
+
+Printing `valued_change`, or its summary, uses the same compact style as
+marginal effects, with one row per covariate. The explanation identifies an
+effect on the valued aggregate, and the display shows the supplied outcome
+values, evaluation profile or discrete contrast where relevant, and the SE
+method. The original numeric results remain in `$wtp`; the unrounded summary
+results are available through `attr(summary(valued_change), "tables")`.
 
 Values are used in outcome-column order. The aggregate estimates describe
 changes measured on the supplied value scale, and `wtp.obs` contains the

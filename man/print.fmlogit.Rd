@@ -2,16 +2,24 @@
 % Please edit documentation in R/print.R
 \name{print.fmlogit}
 \alias{print.fmlogit}
-\title{Print a fitted fractional multinomial logit model}
+\alias{print.fmlogit.margins}
+\alias{print.fmlogit.wtp}
+\title{Print fractional multinomial logit models and effects}
 \usage{
 \method{print}{fmlogit}(x, digits = max(3L, getOption("digits") - 3L), ...)
+
+\method{print}{fmlogit.margins}(x, digits = 3L, ...)
+
+\method{print}{fmlogit.wtp}(x, digits = 3L, ...)
 }
 \arguments{
-\item{x}{An object of class \code{"fmlogit"}.}
+\item{x}{An object of class \code{"fmlogit"},
+\code{"fmlogit.margins"}, or \code{"fmlogit.wtp"}.}
 
 \item{digits}{Number of significant digits to display.}
 
-\item{...}{Further arguments passed to \code{print.default}.}
+\item{...}{Further arguments passed to the corresponding table-printing
+function.}
 }
 \value{
 The input object, invisibly.
@@ -20,11 +28,18 @@ The input object, invisibly.
 Display the model specification and coefficients for every outcome,
 including the baseline, whose coefficients are fixed at zero. An asterisk
 marks the baseline outcome in the pseudo formula.
+Marginal effects and their valued aggregates are displayed in a compact
+table, preceded by a sentence describing their evaluation and a statement
+of the SE method. Aggregate displays also show the supplied outcome values.
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
 fit
+margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC")
+margins
+values <- c(100, 200, 300)
+wtp(margins, wtp.vec = values)
 }
 \seealso{
 \code{\link{summary.fmlogit}}

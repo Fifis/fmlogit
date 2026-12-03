@@ -5,6 +5,8 @@
 \alias{summary.fmlogit.margins}
 \alias{summary.fmlogit.wtp}
 \alias{print.summary.fmlogit}
+\alias{print.summary.fmlogit.margins}
+\alias{print.summary.fmlogit.wtp}
 \title{Generate summary tables for fmlogit objects}
 \usage{
 \method{summary}{fmlogit}(
@@ -58,6 +60,10 @@
 )
 
 \method{print}{summary.fmlogit}(x, digits = NULL, signif.stars = getOption("show.signif.stars"), ...)
+
+\method{print}{summary.fmlogit.margins}(x, digits = x$digits, signif.stars = FALSE, ...)
+
+\method{print}{summary.fmlogit.wtp}(x, digits = attr(x, "summary")$digits, signif.stars = FALSE, ...)
 }
 \arguments{
 \item{object}{An object of class \code{"fmlogit"}, \code{"fmlogit.margins"},
@@ -71,16 +77,15 @@ with a warning.}
 in the legacy formatted table?}
 
 \item{digits}{Number of significant digits for printing and formatted
-tables; defaults to three. Numeric summary fields retain their precision.}
+tables; defaults to three. Unformatted numeric results retain their precision.}
 
 \item{add.info}{Include details of the sample, baseline, or reported effects?}
 
-\item{list}{Return a list instead of a data frame? Fitted models return a
-structured summary by default; \code{FALSE} returns the legacy formatted
-data frame. Margins retain their formatted list or data-frame output.}
+\item{list}{Return a structured summary instead of the legacy formatted
+data frame? Used by fitted-model and margins summaries.}
 
 \item{sigcode}{Decreasing p-value thresholds for significance symbols in
-compact tables. The printed numeric model summary uses the usual R codes.}
+legacy formatted tables. Printed model summaries use the usual R codes.}
 
 \item{print}{Also print the returned table?}
 
@@ -106,12 +111,13 @@ The default, \code{NULL}, retains the stored inference.}
 Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 \code{FALSE} to suppress the bars. This argument alone retains stored inference.}
 
-\item{...}{Further arguments passed to \code{stats::printCoefmat} by the
-model-summary print method; unused by the summary methods.}
+\item{...}{Further arguments passed to the corresponding table-printing
+function by print methods; unused by the summary methods.}
 
 \item{x}{A fitted-model or margins summary.}
 
-\item{signif.stars}{Show the usual significance symbols in model summaries?}
+\item{signif.stars}{Show the usual significance symbols? Model summaries
+follow the R option; margins and valued aggregates default to \code{FALSE}.}
 }
 \value{
 For fitted models, a structured summary containing a stacked numeric
@@ -121,10 +127,17 @@ It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
 \code{df.null}, \code{aic}, and \code{nobs}. The formatted \code{estimates}
 field is retained for compatibility, and
 \code{list = FALSE} returns the legacy formatted data frame.
-For margins, a list with formatted \code{estimates} and optional
-descriptive fields, or a data frame when \code{list = FALSE}.
+For margins, an object of class \code{summary.fmlogit.margins} with a
+long data frame in \code{table},
+retaining numeric estimates and, when computed, SEs, z statistics and
+p-values. It also contains \code{description}, \code{nobs}, the evaluation
+profile in \code{at}, discrete-change endpoints in \code{contrasts},
+and unformatted numeric \code{tables}. The formatted \code{estimates}
+field and \code{list = FALSE} output are retained for compatibility.
 For aggregates without SEs, a matrix of point estimates; with SEs, a
-data frame or, when \code{sepline = TRUE}, a character vector.
+data frame or, when \code{sepline = TRUE}, a character vector. These
+formats are retained, with class \code{summary.fmlogit.wtp} and compact
+display metadata in attributes.
 Fitted-model and margins lists also contain \code{se.method} and compact
 \code{inference} metadata. All returned tables carry attributes
 \code{se.method}, \code{inference}, \code{tables} (unformatted numeric
@@ -147,6 +160,26 @@ The intercept remains the first design column unless
 \code{varlist} requests another output order. Partial-effect tables include
 the baseline outcome: its share can change even though its coefficients
 are zero.
+
+Margins and their summaries print the same compact table. A full sentence
+first describes whether effects are averaged over observations or evaluated
+at the mean or a supplied profile. For effects at a profile, its covariate
+values are shown; discrete changes also show their endpoints. The table
+contains one row per covariate and outcome, with separate columns for the
+term, outcome and estimate, followed by SE, z statistic and p-value when
+available. Numeric fields retain their precision; rounding affects only
+the display and the legacy formatted tables.
+The SE method is stated separately: analytical delta-method inference
+identifies the coefficient covariance, Krinsky-Robb inference also gives
+the number of draws, and bootstrap inference reports the refits used.
+Cluster counts and failed bootstrap refits are shown where applicable.
+
+Valued aggregates use the same presentation, with one row per covariate.
+The explanation describes the effect on the valued aggregate, and the
+supplied outcome values are shown separately. Numeric results remain
+available through \code{attr(result, "tables")}; attributes also retain
+the description, supplied values, profile, contrasts and inference details.
+Printing the aggregate object directly gives the same compact display.
 
 By default, standard errors use the inference stored in the input object.
 Coefficient summaries can select HC0, cluster-robust CR0, or bootstrap
@@ -171,7 +204,8 @@ data do not. Approach (a), which averages over resampled covariates, is not
 implemented. See \code{\link{effects.fmlogit}} for the weighting details.
 Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
 standard errors and normal Wald inference.
-The significance symbols follow the stored two-sided normal p-values.
+Significance symbols in coefficient and compact tables follow the stored
+two-sided normal p-values.
 Fitted-model summaries report the maximised quasi-log-likelihood, rather
 than a likelihood for a fully specified distribution.
 
@@ -231,6 +265,7 @@ summary(fit, varlist = c("x1", "x2"), sepline = TRUE,
 # Summarise average marginal effects
 ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
 summary(ame)
+summary(ame)$table
 summary(ame, varlist = "x1", digits = 4, list = FALSE)
 
 # Summarise effects on a valued aggregate

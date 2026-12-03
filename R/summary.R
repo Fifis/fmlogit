@@ -15,13 +15,12 @@
 #' @param sepline Show estimates and their standard errors on separate rows
 #'   in the legacy formatted table?
 #' @param digits Number of significant digits for printing and formatted
-#'   tables; defaults to three. Numeric summary fields retain their precision.
+#'   tables; defaults to three. Unformatted numeric results retain their precision.
 #' @param add.info Include details of the sample, baseline, or reported effects?
-#' @param list Return a list instead of a data frame? Fitted models return a
-#'   structured summary by default; \code{FALSE} returns the legacy formatted
-#'   data frame. Margins retain their formatted list or data-frame output.
+#' @param list Return a structured summary instead of the legacy formatted
+#'   data frame? Used by fitted-model and margins summaries.
 #' @param sigcode Decreasing p-value thresholds for significance symbols in
-#'   compact tables. The printed numeric model summary uses the usual R codes.
+#'   legacy formatted tables. Printed model summaries use the usual R codes.
 #' @param print Also print the returned table?
 #' @param se Inference method to use instead of the stored method. Fitted-model
 #'   summaries accept \code{"HC"}, \code{"CR"}, or \code{"boot"}; margins
@@ -37,8 +36,8 @@
 #' @param progress Show percentage progress when bootstrap work is requested?
 #'   Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 #'   \code{FALSE} to suppress the bars. This argument alone retains stored inference.
-#' @param ... Further arguments passed to \code{stats::printCoefmat} by the
-#'   model-summary print method; unused by the summary methods.
+#' @param ... Further arguments passed to the corresponding table-printing
+#'   function by print methods; unused by the summary methods.
 #' @return For fitted models, a structured summary containing a stacked numeric
 #'   Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
 #'   a \code{response} diagnostics table, and optimisation and inference metadata.
@@ -46,10 +45,17 @@
 #'   \code{df.null}, \code{aic}, and \code{nobs}. The formatted \code{estimates}
 #'   field is retained for compatibility, and
 #'   \code{list = FALSE} returns the legacy formatted data frame.
-#'   For margins, a list with formatted \code{estimates} and optional
-#'   descriptive fields, or a data frame when \code{list = FALSE}.
+#'   For margins, an object of class \code{summary.fmlogit.margins} with a
+#'   long data frame in \code{table},
+#'   retaining numeric estimates and, when computed, SEs, z statistics and
+#'   p-values. It also contains \code{description}, \code{nobs}, the evaluation
+#'   profile in \code{at}, discrete-change endpoints in \code{contrasts},
+#'   and unformatted numeric \code{tables}. The formatted \code{estimates}
+#'   field and \code{list = FALSE} output are retained for compatibility.
 #'   For aggregates without SEs, a matrix of point estimates; with SEs, a
-#'   data frame or, when \code{sepline = TRUE}, a character vector.
+#'   data frame or, when \code{sepline = TRUE}, a character vector. These
+#'   formats are retained, with class \code{summary.fmlogit.wtp} and compact
+#'   display metadata in attributes.
 #'   Fitted-model and margins lists also contain \code{se.method} and compact
 #'   \code{inference} metadata. All returned tables carry attributes
 #'   \code{se.method}, \code{inference}, \code{tables} (unformatted numeric
@@ -67,6 +73,26 @@
 #' \code{varlist} requests another output order. Partial-effect tables include
 #' the baseline outcome: its share can change even though its coefficients
 #' are zero.
+#'
+#' Margins and their summaries print the same compact table. A full sentence
+#' first describes whether effects are averaged over observations or evaluated
+#' at the mean or a supplied profile. For effects at a profile, its covariate
+#' values are shown; discrete changes also show their endpoints. The table
+#' contains one row per covariate and outcome, with separate columns for the
+#' term, outcome and estimate, followed by SE, z statistic and p-value when
+#' available. Numeric fields retain their precision; rounding affects only
+#' the display and the legacy formatted tables.
+#' The SE method is stated separately: analytical delta-method inference
+#' identifies the coefficient covariance, Krinsky-Robb inference also gives
+#' the number of draws, and bootstrap inference reports the refits used.
+#' Cluster counts and failed bootstrap refits are shown where applicable.
+#'
+#' Valued aggregates use the same presentation, with one row per covariate.
+#' The explanation describes the effect on the valued aggregate, and the
+#' supplied outcome values are shown separately. Numeric results remain
+#' available through \code{attr(result, "tables")}; attributes also retain
+#' the description, supplied values, profile, contrasts and inference details.
+#' Printing the aggregate object directly gives the same compact display.
 #'
 #' By default, standard errors use the inference stored in the input object.
 #' Coefficient summaries can select HC0, cluster-robust CR0, or bootstrap
@@ -91,7 +117,8 @@
 #' implemented. See \code{\link{effects.fmlogit}} for the weighting details.
 #' Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
 #' standard errors and normal Wald inference.
-#' The significance symbols follow the stored two-sided normal p-values.
+#' Significance symbols in coefficient and compact tables follow the stored
+#' two-sided normal p-values.
 #' Fitted-model summaries report the maximised quasi-log-likelihood, rather
 #' than a likelihood for a fully specified distribution.
 #'
@@ -158,6 +185,7 @@
 #' # Summarise average marginal effects
 #' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE, R = 200)
 #' summary(ame)
+#' summary(ame)$table
 #' summary(ame, varlist = "x1", digits = 4, list = FALSE)
 #'
 #' # Summarise effects on a valued aggregate
@@ -312,29 +340,35 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
   if (add.info) {
     expl <- object$expl
   }
+  tables <- summaryMarginTables(object, var.col.no)
   if (list) {
-    outlist <- list(estimates = store.mat)
+    tab <- if (is.null(se.mat)) {
+      matrix(as.vector(object$effects[, var.col.no, drop = FALSE]), ncol = 1L,
+              dimnames = list(NULL, "Estimate"))
+    } else do.call(rbind, tables)
+    tab <- data.frame(Term = rep(varlist, each = J),
+                       Outcome = rep(ynames, times = n.vars), tab,
+                       row.names = NULL, check.names = FALSE, stringsAsFactors = FALSE)
+    out <- c(list(estimates = store.mat, table = tab, tables = tables,
+                   digits = digits, add.info = add.info), marginSpecification(object, varlist))
     if (add.info) {
-      outlist$expl <- expl
-      outlist$sigcode <- sig.print
+      out$expl <- expl
+      out$sigcode <- sig.print
     }
-    outlist$se.method <- summaryInference(object)$method
-    outlist$inference <- summaryInference(object)
-    tables <- summaryMarginTables(object, var.col.no)
-    outlist <- summaryMetadata(outlist, object, tables = tables)
-    if (print) print(outlist)
-    return(outlist)
+    out$se.method <- summaryInference(object)$method
+    out$inference <- summaryInference(object)
+    out <- summaryMetadata(out, object, tables = tables)
+    class(out) <- c("summary.fmlogit.margins", class(out))
   } else {
     if (add.info) {
-      info <- matrix(ncol = J, nrow = 2)
-      info[, 1] <- c(expl, sig.print)
+      info <- matrix(ncol = J, nrow = 2L)
+      info[, 1L] <- c(expl, sig.print)
       store.mat <- rbind(store.mat, info)
     }
-    tables <- summaryMarginTables(object, var.col.no)
     out <- summaryMetadata(as.data.frame(store.mat), object, tables = tables)
-    if (print) print(out)
-    return(out)
   }
+  if (print) print(out)
+  out
 }
 
 #' @rdname summary.fmlogit
@@ -355,34 +389,39 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, sepline = FALSE,
   if (n.vars == 0L) stop("No matching variables in 'varlist'.")
   varlist <- xnames[var.col.no]
   if (!has.se) {
-    store.mat <- object$wtp[, var.col.no, drop = FALSE]
-    store.mat <- summaryMetadata(store.mat, object, tables = store.mat)
-    if (print) print(store.mat)
-    return(store.mat)
-  }
-  sig.print <- paste("Significance code: ",
-                     paste0(sigcode, " ", asterisk(sigcode*0.99999999, sigcode), collapse = "  "))
-  tab <- object$wtp[var.col.no, , drop = FALSE]
-  est <- matrix(tab[, 1L], ncol = 1L, dimnames = list(varlist, NULL))
-  se.mat <- matrix(tab[, 2L], ncol = 1L)
-  p.values <- matrix(tab[, 4L], ncol = 1L)
-  store.mat <- formatSummary(est, se.mat, p.values, sepline, digits, sigcode)
-  if (!sepline) {
-    store.mat <- as.data.frame(store.mat)
-    colnames(store.mat) <- NULL
+    tab <- store.mat <- object$wtp[, var.col.no, drop = FALSE]
+    numeric.table <- matrix(as.vector(tab), ncol = 1L, dimnames = list(NULL, "Estimate"))
   } else {
-    store.mat <- stats::setNames(as.vector(store.mat), rownames(store.mat))
+    tab <- object$wtp[var.col.no, , drop = FALSE]
+    numeric.table <- tab
+    est <- matrix(tab[, 1L], ncol = 1L, dimnames = list(varlist, NULL))
+    se.mat <- matrix(tab[, 2L], ncol = 1L)
+    p.values <- matrix(tab[, 4L], ncol = 1L)
+    store.mat <- formatSummary(est, se.mat, p.values, sepline, digits, sigcode)
+    if (!sepline) {
+      store.mat <- as.data.frame(store.mat)
+      colnames(store.mat) <- NULL
+    } else store.mat <- stats::setNames(as.vector(store.mat), rownames(store.mat))
   }
   store.mat <- summaryMetadata(store.mat, object, tables = tab)
-  if (print) {
-    print(store.mat)
-    print(sig.print)
-  }
-  return(store.mat)
+  description <- object$description
+  if (is.null(description)) description <- "The table reports effects on the valued aggregate."
+  contrasts <- object$contrasts
+  if (!is.null(contrasts)) contrasts <- contrasts[varlist, , drop = FALSE]
+  attr(store.mat, "summary") <- list(
+    table = data.frame(Term = varlist, numeric.table, row.names = NULL,
+                        check.names = FALSE, stringsAsFactors = FALSE),
+    description = description, at = object$at, contrasts = contrasts,
+    values = object$values, inference = summaryInference(object),
+    digits = digits, add.info = TRUE)
+  class(store.mat) <- c("summary.fmlogit.wtp", class(store.mat))
+  if (print) print(store.mat)
+  store.mat
 }
 
 # Keep inference details compact while making numeric results available for reuse.
 summaryInference <- function(object) {
+  if (inherits(object, "fmlogit.wtp") && !is.null(object$inference)) return(object$inference)
   method <- object$se.method
   if (is.null(method)) {
     method <- if (inherits(object, "fmlogit")) {
@@ -437,7 +476,8 @@ summaryMarginTables <- function(object, var.col.no) {
 
 #' @rdname summary.fmlogit
 #' @param x A fitted-model or margins summary.
-#' @param signif.stars Show the usual significance symbols in model summaries?
+#' @param signif.stars Show the usual significance symbols? Model summaries
+#'   follow the R option; margins and valued aggregates default to \code{FALSE}.
 #' @export
 print.summary.fmlogit <- function(x, digits = NULL,
                                   signif.stars = getOption("show.signif.stars"), ...) {
@@ -446,7 +486,7 @@ print.summary.fmlogit <- function(x, digits = NULL,
       getOption("digits")
     } else x$digits
   }
-  # Margins and compact data frames retain their existing table layout.
+  # Compact data frames and older summaries retain their table layout.
   if (is.data.frame(x) || is.null(x$coefficients)) {
     out <- x
     for (field in c("vcov.full", "cov.list", "tables", "bootstrap")) attr(out, field) <- NULL
@@ -460,15 +500,8 @@ print.summary.fmlogit <- function(x, digits = NULL,
 
   cat("\nCall:\n", x$formula.text, "\n", sep = "")
   cat("\nBaseline: ", x$baseline, " (coefficients fixed at zero)\n", sep = "")
-  method <- switch(x$se.method, HC = "HC0", CR = "CR0", boot = "bootstrap")
-  cat("Standard errors:", method)
-  if (x$se.method == "CR") cat(" (", x$inference$clusters, " clusters)", sep = "")
-  if (x$se.method == "boot") {
-    cat(" (", x$inference$replications, " successful refits", sep = "")
-    if (isTRUE(x$inference$failed > 0L)) cat("; ", x$inference$failed, " failed", sep = "")
-    cat(")")
-  }
-  cat("\n\nCoefficients:\n")
+  printInference(x$inference)
+  cat("\nCoefficients:\n")
   stats::printCoefmat(x$coefficients, digits = digits, signif.stars = signif.stars, ...)
 
   if (x$add.info) {
@@ -497,6 +530,21 @@ print.summary.fmlogit <- function(x, digits = NULL,
         "\nConvergence code: ", x$returnCode, "\nMessage: ", x$returnMessage, "\n", sep = "")
   }
   cat("\n")
+  invisible(x)
+}
+
+#' @rdname summary.fmlogit
+#' @export
+print.summary.fmlogit.margins <- function(x, digits = x$digits, signif.stars = FALSE, ...) {
+  printEffects(x, digits = digits, signif.stars = signif.stars, ...)
+  invisible(x)
+}
+
+#' @rdname summary.fmlogit
+#' @export
+print.summary.fmlogit.wtp <- function(x, digits = attr(x, "summary")$digits,
+                                      signif.stars = FALSE, ...) {
+  printEffects(attr(x, "summary"), digits = digits, signif.stars = signif.stars, ...)
   invisible(x)
 }
 

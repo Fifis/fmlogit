@@ -110,3 +110,65 @@ test_that("AIC extraction agrees with summaries and compares fitted models", {
   expect_equal(comparison$AIC, c(AIC(null), AIC(fit)))
   expect_error(AIC(fit, list()), "fmlogit objects")
 })
+
+test_that("margins print compact tables without altering numeric results", {
+  fit <- summaryModel()
+  margins <- effects(fit, marg.type = "aveacr")
+  table <- summary(margins, varlist = c("urban", "income"))$table
+  expect_identical(names(table), c("Term", "Outcome", "Estimate"))
+  expect_identical(table$Outcome, rep(colnames(fit$y), 2L))
+  expect_equal(table$Estimate, as.vector(margins$effects[, c("urban", "income")]))
+  expect_identical(summary(margins, digits = 2)$table, summary(margins, digits = 6)$table)
+  printed <- capture.output(value <- print(margins))
+  expect_identical(value, margins)
+  expect_identical(printed, capture.output(print(summary(margins))))
+  expect_true(any(grepl("using the model weights.", printed, fixed = TRUE)))
+  expect_true(any(grepl("Standard errors: not computed", printed, fixed = TRUE)))
+  expect_false(any(grepl("Std. Error", printed, fixed = TRUE)))
+})
+
+test_that("effect summaries identify analytical, simulated and bootstrap inference", {
+  fit <- summaryModel()
+  cluster <- rep(seq_len(10), each = 4L)
+  cr <- effects(fit, marg.type = "aveacr", se = "CR", cluster = cluster)
+  tab <- summary(cr)
+  expect_equal(tab$table[, 3:6], data.frame(do.call(rbind, cr$ztable), row.names = NULL),
+               ignore_attr = TRUE)
+  expect_output(print(tab), "delta method (CR0; 10 clusters)", fixed = TRUE)
+  hc <- summary(cr, se = "HC")
+  expect_output(print(hc), "delta method (HC0)", fixed = TRUE)
+  expect_equal(attr(hc, "vcov.full"), effects(fit, marg.type = "aveacr", se = "HC")$vcov.full)
+  kr <- effects(cr$model, se = "KR", R = 12L)
+  expect_output(print(kr), "12 draws; CR0 coefficient covariance; 10 clusters", fixed = TRUE)
+
+  boot <- fmlogit(fit$y, fit$x, cluster = cluster, boot = TRUE, R = 7L,
+                  method = "BFGS", print.level = 0L)
+  margins <- effects(boot, se = "boot")
+  expect_output(print(margins), "7 successful refits; 10 clusters", fixed = TRUE)
+  aggregate <- wtp(margins, c(0, 100))
+  expect_identical(capture.output(print(aggregate)), capture.output(print(summary(aggregate))))
+  expect_output(print(aggregate), "7 successful refits; 10 clusters", fixed = TRUE)
+  expect_equal(attr(summary(aggregate), "tables"), aggregate$wtp)
+})
+
+test_that("discrete summaries show the original endpoints and supplied values", {
+  fit <- summaryModel()
+  outlier <- fit$x[1L, , drop = FALSE]
+  outlier[, "income"] <- 100
+  fit <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
+                  weights = c(rep(1, 40), 0), print.level = 0L)
+  margins <- effects(fit, effect = "discrete", at = c(0.2, 0), se = "HC")
+  tab <- summary(margins, varlist = c("urban", "income"))
+  expect_equal(tab$contrasts, cbind(From = c(urban = 0, income = -1), To = c(1, 1)))
+  expect_equal(tab$at, c(income = 0.2, urban = 0))
+  expect_output(print(tab), "Contrast", fixed = TRUE)
+  expect_output(print(tab), "0 -> 1", fixed = TRUE)
+  aggregate <- wtp(margins, c(5, 25))
+  expect_identical(aggregate$values, c(base = 5, other = 25))
+  expect_output(print(aggregate), "Outcome values: base = 5, other = 25", fixed = TRUE)
+  expect_equal(attr(summary(aggregate, varlist = "urban"), "tables"),
+               aggregate$wtp["urban", , drop = FALSE])
+  point <- wtp(effects(fit), c(5, 25))
+  expect_output(print(point), "Standard errors: not computed", fixed = TRUE)
+  expect_equal(unname(as.matrix(summary(point))), unname(point$wtp), ignore_attr = TRUE)
+})

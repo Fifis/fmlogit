@@ -27,6 +27,9 @@ The selected inference method is recorded in \code{se.method};
 \code{cov.list} retains the selected outcome-effect covariance matrices.
 Where the input stores their full joint covariance, \code{vcov.full}
 contains the joint covariance of the aggregate effects.
+\code{values} retains the supplied outcome values; \code{description},
+\code{at}, \code{contrasts}, \code{nobs}, and \code{inference} retain
+compact information for printing.
 }
 \description{
 Combine outcome-specific partial effects using supplied values. When these
@@ -102,6 +105,13 @@ fares themselves require additional calculations.
 }
 
 \subsection{Reading and plotting the results}{
+Printing the object or its summary shows a compact table with one row per
+covariate. A sentence describes the effect on the valued aggregate; the
+reference profile, supplied outcome values and SE method are shown where
+applicable. Discrete changes also show their endpoints. The table gives
+estimates and, when computed, standard errors, z statistics and p-values.
+The original \code{wtp} table remains available for further calculations.
+
 With standard errors, the returned \code{wtp} table has one row
 per selected covariate. Its columns give the estimate, standard error,
 z statistic, and two-sided p-value. Without standard errors, the point
@@ -159,6 +169,7 @@ set.seed(1)
 margins <- stats::effects(fit, marg.type = "aveacr", se = TRUE, R = 200)
 wtp.values <- c(A = 100, B = 200, C = 300)
 result <- wtp(margins, wtp.vec = wtp.values, indv.obs = TRUE)
+result
 summary(result)
 
 # Levels and effects are different quantities.
@@ -209,5 +220,5 @@ head(as.matrix(fitted(fit)) \%*\% values)
 }
 \seealso{
 \code{\link{effects.fmlogit}}, \code{\link{plot.fmlogit}},
-\code{\link{summary.fmlogit}}.
+\code{\link{summary.fmlogit}}, \code{\link{print.fmlogit}}.
 }
