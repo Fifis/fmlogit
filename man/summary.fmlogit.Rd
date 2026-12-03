@@ -26,6 +26,7 @@
   ncpus = getOption("boot.ncpus", 1L),
   cl = NULL,
   progress = interactive(),
+  level = 0.95,
   ...
 )
 
@@ -46,6 +47,7 @@
   ncpus = getOption("boot.ncpus", 1L),
   cl = NULL,
   progress = interactive(),
+  level = 0.95,
   ...
 )
 
@@ -56,6 +58,7 @@
   digits = 3,
   sigcode = c(0.05, 0.01, 0.001),
   print = FALSE,
+  level = 0.95,
   ...
 )
 
@@ -77,7 +80,8 @@ with a warning.}
 in the formatted table?}
 
 \item{digits}{Number of significant digits for printing and formatted
-tables; defaults to three. Unformatted numeric results retain their precision.}
+tables; defaults to four for bootstrap inference and three otherwise.
+Unformatted numeric results retain their precision.}
 
 \item{add.info}{Include details of the sample, baseline, or reported effects?}
 
@@ -113,20 +117,24 @@ The default, \code{NULL}, retains the stored inference.}
 Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 \code{FALSE} to suppress the bars. This argument alone retains stored inference.}
 
+\item{level}{Confidence level for two-sided bootstrap percentile intervals;
+defaults to \code{0.95}. Must lie strictly between zero and one.}
+
 \item{...}{Further arguments passed to the corresponding table-printing
 function by print methods; unused by the summary methods.}
 
 \item{x}{A fitted-model or margins summary.}
 
-\item{signif.stars}{Show the usual significance symbols? Model summaries
-follow the R option; margins and valued aggregates default to \code{FALSE}.}
+\item{signif.stars}{Show the usual significance symbols? Analytical model
+summaries follow the R option; bootstrap and effect summaries default to
+\code{FALSE}.}
 }
 \value{
 For fitted models, a structured summary containing a stacked numeric
-Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
+coefficient table in \code{coefficients}, per-outcome numeric \code{tables},
 a \code{response} diagnostics table, and optimisation and inference metadata.
 It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
-\code{df.null}, \code{aic}, and \code{nobs}. The \code{estimates}
+\code{df.null}, \code{aic}, \code{nobs}, and \code{timings}. The \code{estimates}
 field contains a formatted table, and
 \code{list = FALSE} returns the formatted data frame.
 For margins, an object of class \code{summary.fmlogit.margins} with a
@@ -134,7 +142,7 @@ long data frame in \code{table},
 retaining numeric estimates and, when computed, SEs, z statistics and
 p-values. It also contains \code{description}, \code{nobs}, the evaluation
 profile in \code{at}, discrete-change endpoints in \code{contrasts},
-and unformatted numeric \code{tables}. The \code{estimates}
+unformatted numeric \code{tables}, and \code{timings}. The \code{estimates}
 field and \code{list = FALSE} provide formatted tables.
 For aggregates without SEs, a matrix of point estimates; with SEs, a
 data frame or, when \code{sepline = TRUE}, a character vector. These
@@ -143,7 +151,8 @@ display metadata in attributes.
 Fitted-model and margins lists also contain \code{se.method} and compact
 \code{inference} metadata. All returned tables carry attributes
 \code{se.method}, \code{inference}, \code{tables} (unformatted numeric
-estimates), and, where available, \code{vcov.full} and \code{bootstrap}.
+estimates), \code{timings}, and, where available, \code{vcov.full} and
+\code{bootstrap}.
 }
 \description{
 Generate tables of coefficient estimates, partial effects, and aggregates
@@ -153,7 +162,7 @@ calculated from supplied outcome values in a fractional multinomial logit model.
 These methods summarise objects of three classes:
 \code{fmlogit}, \code{fmlogit.margins}, and \code{fmlogit.wtp}.
 
-Fitted-model summaries print a numeric Wald table with rows labelled by
+Fitted-model summaries print a numeric coefficient table with rows labelled by
 non-baseline outcome and covariate. Columns contain estimates, standard
 errors, z statistics, and two-sided normal p-values from the selected
 inference method, accompanied by significance symbols.
@@ -175,6 +184,21 @@ The SE method is stated separately: analytical delta-method inference
 identifies the coefficient covariance, Krinsky-Robb inference also gives
 the number of draws, and bootstrap inference reports the refits used.
 Cluster counts and failed bootstrap refits are shown where applicable.
+
+Bootstrap tables show the original estimate, the mean and standard deviation
+of the successful bootstrap estimates, z statistics, two-sided normal
+p-values, and Efron percentile confidence limits. With \code{level = 0.95},
+the limits are the 2.5th and 97.5th percentiles. The original estimate remains
+the point estimate; the bootstrap mean is reported separately. Bootstrap
+means, SEs and quantiles give equal weight to successful replications.
+The z statistic divides the original estimate by its bootstrap SE, and its
+p-value uses the normal approximation. These tests are separate from the
+percentile intervals. The saved coefficient or effect draws are reused
+when the confidence level or printing precision changes.
+The expanded numeric table is in \code{coefficients} for model summaries,
+\code{table} for margins, and \code{attr(result, "summary")$table} for
+valued aggregates. The \code{tables} field and attribute retain the original
+numeric estimates, SEs and Wald tests.
 
 Valued aggregates use the same presentation, with one row per covariate.
 The explanation describes the effect on the valued aggregate, and the
@@ -206,8 +230,8 @@ weights, following the evaluation convention in
 approaches (b) and (c); the fitted coefficients vary, but these evaluation
 data do not. Approach (a), which averages over resampled covariates, is not
 implemented. See \code{\link{effects.fmlogit}} for the weighting details.
-Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
-standard errors and normal Wald inference.
+Mullahy's tables use Hansen C2 bootstrap intervals. Bootstrap summaries here
+report Efron percentile intervals alongside SEs and normal Wald inference.
 Significance symbols in coefficient and compact tables follow the stored
 two-sided normal p-values.
 Fitted-model summaries report the maximised quasi-log-likelihood, rather
@@ -244,6 +268,17 @@ numeric descriptive criterion; it does not arise from a full distributional
 likelihood and changes when the input weights are rescaled.
 Optimisation details report the \code{maxLik} method,
 iteration count, convergence code, and message.
+
+The \code{timings} vector stores elapsed seconds at full precision. Summaries
+print optimisation, bootstrap and Krinsky-Robb simulation times on one line,
+to two decimal places. Timings use \code{Sys.time()} and measure wall-clock
+time, including elapsed parallel work rather than the sum of worker CPU
+times. Data preparation, starting values and analytical covariance calculations
+are outside these timings. Saved bootstrap refits retain their original
+elapsed time; bootstrap-effect timing also includes evaluation of those
+refits. Counts on the timing line include all attempted bootstrap replications,
+while bootstrap tables use successful replications only. Timings vary with
+the machine and current workload.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))

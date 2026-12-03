@@ -155,7 +155,7 @@ Printing `fit` shows a `Call` pseudo formula for the processed design,
 including `(Intercept)` and the expanded factor columns, followed by numeric
 coefficients for every outcome. An asterisk marks the baseline outcome,
 whose coefficients are fixed at zero.
-`summary(fit)` prints a numeric Wald table labelled by non-baseline outcome
+`summary(fit)` prints a numeric coefficient table labelled by non-baseline outcome
 and covariate, with the selected standard errors, z statistics, two-sided
 normal p-values, and significance symbols. The fixed baseline is not tested.
 
@@ -218,6 +218,8 @@ Optimiser: BHHH maximisation
 Iterations: 15
 Convergence code: 8
 Message: successive function values within relative tolerance limit (reltol)
+
+Optimisation took 0.37 seconds
 ```
 
 ```r
@@ -393,6 +395,11 @@ Inspect `fit$convergence` and `fit$conv.code` when assessing the result.
 Computing time depends on sample size, the number of coefficients, scaling,
 and convergence; no general timing guarantee is possible.
 
+`fit$timings` stores elapsed optimisation and bootstrap seconds at full
+precision (without data preparation, starting values, and analytical covariance calculations).
+These are wall-clock times, so parallel bootstrap timing
+measures elapsed work rather than adding the CPU time of every worker.
+
 ### Step 3. Compute robust standard errors
 
 The HC1 sandwich covariance uses observation-level scores and the weighted
@@ -551,6 +558,7 @@ Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 cl
  income    home  0.00505    0.00706   0.715    0.474
  income  travel -0.11100    0.00346 -32.000   <2e-16
  income   other  0.10600    0.00639  16.600   <2e-16
+Optimisation took 0.29 seconds, Krinsky-Robb simulation with 1000 draws took 1.56 seconds
 ```
 
 The returned summary keeps the unrounded long table in `$table`, with
@@ -604,6 +612,7 @@ Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 cl
  urban2    home   0 -> 1    0.146     0.0663    2.21 0.027218
  urban2  travel   0 -> 1    0.168     0.0304    5.55 2.87e-08
  urban2   other   0 -> 1   -0.315     0.0832   -3.78 0.000154
+Optimisation took 0.29 seconds, Krinsky-Robb simulation with 1000 draws took 0.77 seconds
 ```
 
 With `marg.type = "atmean"`, `at` supplies a custom reference profile:
@@ -727,6 +736,7 @@ Standard errors: delta method (HC1)
  income    home  0.00505    0.00406    1.24    0.214
  income  travel -0.11100    0.00280  -39.70   <2e-16
  income   other  0.10600    0.00325   32.50   <2e-16
+Optimisation took 0.29 seconds
 ```
 
 ```r
@@ -782,17 +792,18 @@ Baseline: home (coefficients fixed at zero)
 Standard errors: bootstrap (10 successful refits; 20 clusters)
 
 Coefficients:
-                   Estimate Std. Error z value Pr(>|z|)
-travel:(Intercept)   1.1824     0.1791    6.60  4.1e-11 ***
-travel:income       -0.5393     0.0750   -7.19  6.5e-13 ***
-travel:urban1        0.8712     0.2098    4.15  3.3e-05 ***
-travel:urban2        0.5369     0.3002    1.79  0.07365 .
-other:(Intercept)   -1.0619     0.2898   -3.66  0.00025 ***
-other:income         0.4674     0.0712    6.57  5.1e-11 ***
-other:urban1        -0.5965     0.1314   -4.54  5.6e-06 ***
-other:urban2        -1.1348     0.4452   -2.55  0.01081 *
----
-Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+               Term    Est.    Mean      SE      z         p    2.5%   97.5%
+ travel:(Intercept)   1.182   1.221  0.1791  6.602 4.059e-11   1.058   1.576
+      travel:income -0.5393 -0.5572 0.07502  -7.19   6.5e-13 -0.6936 -0.4623
+      travel:urban1  0.8712  0.8115  0.2098  4.153 3.288e-05  0.4336   1.077
+      travel:urban2  0.5369  0.6453  0.3002  1.789   0.07365  0.3441   1.245
+  other:(Intercept)  -1.062 -0.8461  0.2898 -3.664  0.000248  -1.169  -0.294
+       other:income  0.4674  0.4391 0.07116  6.568 5.088e-11  0.3175  0.5397
+       other:urban1 -0.5965   -0.64  0.1314  -4.54 5.617e-06 -0.8349 -0.4317
+       other:urban2  -1.135  -1.292  0.4452 -2.549   0.01081  -1.924 -0.5648
+Mean and SE refer to bootstrap replications.
+
+Optimisation took 0.31 seconds, bootstrapping 10 replications took 8.27 seconds
 
 <truncated>
 ```
@@ -808,10 +819,12 @@ Marginal effects on expected shares are averaged over 100 observations using the
 model weights.
 Standard errors: bootstrap (10 successful refits; 20 clusters)
 
-   Term Outcome Estimate Std. Error z value Pr(>|z|)
- income    home  0.00505    0.00544   0.929    0.353
- income  travel -0.11100    0.00519 -21.400   <2e-16
- income   other  0.10600    0.00549  19.300   <2e-16
+   Term Outcome     Est.     Mean       SE      z        p      2.5%   97.5%
+ income    home 0.005048 0.005305 0.005436 0.9287   0.3531 -0.001621 0.01392
+ income  travel  -0.1109  -0.1098 0.005189 -21.38 <2.2e-16   -0.1203 -0.1048
+ income   other   0.1059   0.1045 0.005488  19.29 <2.2e-16   0.09651  0.1137
+Mean and SE refer to bootstrap replications.
+Optimisation took 0.31 seconds, bootstrapping 10 replications took 8.29 seconds
 ```
 
 The pairs bootstrap draws complete observations with replacement: all
@@ -860,6 +873,32 @@ object in `result`. Its final `result$t` column records convergence codes;
 Effects reuse all successful saved coefficients regardless of their `R`
 argument, so repeated summaries need no new optimisation.
 
+Bootstrap summary tables give the original estimate, the bootstrap mean,
+bootstrap SE, z statistic and p-value, followed by Efron percentile
+confidence limits. At the default `level = 0.95`, these are the 2.5th and
+97.5th percentiles of the successful bootstrap estimates. Change `level`
+in `summary()` to request another confidence level. The bootstrap mean is
+shown separately from the original point estimate. Means, SEs and quantiles
+give equal weight to successful replications; the estimation and averaging
+weights have already entered each replicate's calculation. Bootstrap
+tables default to four significant digits, with compact headings and no
+significance stars unless requested. Mean and SE refer to the bootstrap
+replications; the numeric results retain full precision.
+
+The expanded numeric results are in `summary(fit.boot, se = "boot")$coefficients`
+for coefficients and `summary(ame.boot)$table` for margins. For a valued
+aggregate, pass bootstrap margins to `wtp()` and extract
+`attr(summary(result), "summary")$table`.
+The `$tables` field and `"tables"` attribute retain the original numeric
+estimates, SEs and Wald tests.
+
+`fit.boot$bootstrap$elapsed` retains the time spent generating and fitting
+the bootstrap samples. Reusing these refits preserves their original time.
+Bootstrap margins save their effect draws in `$bootstrap.estimates` and
+add the time spent evaluating those draws to the bootstrap timing. Changes
+to the summary's confidence level or printing precision reuse the saved
+draws without resampling.
+
 The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus
 `ncpus` and an optional `cl` for snow workers, as in `boot::boot()`. For
 example, use two processes and display percentage progress as follows:
@@ -888,6 +927,12 @@ The ordinary sample standard deviation across these equally likely draws
 is the SE. Observation weights apply within each effect calculation;
 they are not weights for the simulation draws.
 
+Krinsky--Robb simulation is timed separately, including the coefficient
+draws, effect evaluations and sample covariance. The effects object's
+`$timings` retains the fitted model's optimisation and bootstrap times and
+adds its simulation time. Summaries report these on one line to two
+decimal places. A `wtp` result inherits these times from its input margins.
+
 The fitted model supplies the HC or CR family, unless explicit cluster
 identifiers request CR. For a fit using bootstrap inference, cluster
 identifiers select CR1 and their absence selects HC1. KR1 uses the
@@ -913,11 +958,13 @@ Use `seed = NULL` to control the simulation externally with `set.seed()`.
 
 The reported z statistics divide each effect estimate by its selected
 SE; p-values use the standard normal distribution. Approximate 95% Wald
-intervals can be formed as the estimate plus or minus 1.96 SEs. These are
-different from percentile or bootstrap-t intervals, which the package does
-not report. Wulff uses the delta method in his examples. Mullahy's Tables 4
-and 7 report Hansen C2 bootstrap confidence intervals; the package uses
-normal Wald inference, so its intervals need not agree with those tables.
+intervals can be formed as the estimate plus or minus 1.96 SEs. Bootstrap
+summaries also report percentile intervals from the saved draws. Their z
+statistics and p-values remain normal Wald tests based on the original
+estimate and bootstrap SE; they are not calculated from bootstrap tail
+counts. Wulff uses the delta method in his examples. Mullahy's Tables 4
+and 7 report Hansen C2 bootstrap confidence intervals, which use a
+different construction from the percentile intervals reported here.
 
 ### Weighted aggregates of effects
 
@@ -948,6 +995,7 @@ Standard errors: Krinsky-Robb KR1 (1000 draws; CR1 coefficient covariance; 20 cl
 
    Term Estimate Std. Error z value Pr(>|z|)
  income    -0.58     0.0455   -12.7   <2e-16
+Optimisation took 0.29 seconds, Krinsky-Robb simulation with 1000 draws took 1.56 seconds
 ```
 
 ```r

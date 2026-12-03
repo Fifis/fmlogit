@@ -15,7 +15,8 @@
 #' @param sepline Show estimates and their standard errors on separate rows
 #'   in the formatted table?
 #' @param digits Number of significant digits for printing and formatted
-#'   tables; defaults to three. Unformatted numeric results retain their precision.
+#'   tables; defaults to four for bootstrap inference and three otherwise.
+#'   Unformatted numeric results retain their precision.
 #' @param add.info Include details of the sample, baseline, or reported effects?
 #' @param list Return a structured summary instead of the formatted
 #'   data frame? Used by fitted-model and margins summaries.
@@ -38,13 +39,15 @@
 #' @param progress Show percentage progress when bootstrap work is requested?
 #'   Defaults to \code{interactive()}; use \code{TRUE} in scripts or
 #'   \code{FALSE} to suppress the bars. This argument alone retains stored inference.
+#' @param level Confidence level for two-sided bootstrap percentile intervals;
+#'   defaults to \code{0.95}. Must lie strictly between zero and one.
 #' @param ... Further arguments passed to the corresponding table-printing
 #'   function by print methods; unused by the summary methods.
 #' @return For fitted models, a structured summary containing a stacked numeric
-#'   Wald table in \code{coefficients}, per-outcome numeric Wald \code{tables},
+#'   coefficient table in \code{coefficients}, per-outcome numeric \code{tables},
 #'   a \code{response} diagnostics table, and optimisation and inference metadata.
 #'   It also includes \code{deviance}, \code{null.deviance}, \code{df.residual},
-#'   \code{df.null}, \code{aic}, and \code{nobs}. The \code{estimates}
+#'   \code{df.null}, \code{aic}, \code{nobs}, and \code{timings}. The \code{estimates}
 #'   field contains a formatted table, and
 #'   \code{list = FALSE} returns the formatted data frame.
 #'   For margins, an object of class \code{summary.fmlogit.margins} with a
@@ -52,7 +55,7 @@
 #'   retaining numeric estimates and, when computed, SEs, z statistics and
 #'   p-values. It also contains \code{description}, \code{nobs}, the evaluation
 #'   profile in \code{at}, discrete-change endpoints in \code{contrasts},
-#'   and unformatted numeric \code{tables}. The \code{estimates}
+#'   unformatted numeric \code{tables}, and \code{timings}. The \code{estimates}
 #'   field and \code{list = FALSE} provide formatted tables.
 #'   For aggregates without SEs, a matrix of point estimates; with SEs, a
 #'   data frame or, when \code{sepline = TRUE}, a character vector. These
@@ -61,12 +64,13 @@
 #'   Fitted-model and margins lists also contain \code{se.method} and compact
 #'   \code{inference} metadata. All returned tables carry attributes
 #'   \code{se.method}, \code{inference}, \code{tables} (unformatted numeric
-#'   estimates), and, where available, \code{vcov.full} and \code{bootstrap}.
+#'   estimates), \code{timings}, and, where available, \code{vcov.full} and
+#'   \code{bootstrap}.
 #'
 #' @details These methods summarise objects of three classes:
 #' \code{fmlogit}, \code{fmlogit.margins}, and \code{fmlogit.wtp}.
 #'
-#' Fitted-model summaries print a numeric Wald table with rows labelled by
+#' Fitted-model summaries print a numeric coefficient table with rows labelled by
 #' non-baseline outcome and covariate. Columns contain estimates, standard
 #' errors, z statistics, and two-sided normal p-values from the selected
 #' inference method, accompanied by significance symbols.
@@ -88,6 +92,21 @@
 #' identifies the coefficient covariance, Krinsky-Robb inference also gives
 #' the number of draws, and bootstrap inference reports the refits used.
 #' Cluster counts and failed bootstrap refits are shown where applicable.
+#'
+#' Bootstrap tables show the original estimate, the mean and standard deviation
+#' of the successful bootstrap estimates, z statistics, two-sided normal
+#' p-values, and Efron percentile confidence limits. With \code{level = 0.95},
+#' the limits are the 2.5th and 97.5th percentiles. The original estimate remains
+#' the point estimate; the bootstrap mean is reported separately. Bootstrap
+#' means, SEs and quantiles give equal weight to successful replications.
+#' The z statistic divides the original estimate by its bootstrap SE, and its
+#' p-value uses the normal approximation. These tests are separate from the
+#' percentile intervals. The saved coefficient or effect draws are reused
+#' when the confidence level or printing precision changes.
+#' The expanded numeric table is in \code{coefficients} for model summaries,
+#' \code{table} for margins, and \code{attr(result, "summary")$table} for
+#' valued aggregates. The \code{tables} field and attribute retain the original
+#' numeric estimates, SEs and Wald tests.
 #'
 #' Valued aggregates use the same presentation, with one row per covariate.
 #' The explanation describes the effect on the valued aggregate, and the
@@ -119,8 +138,8 @@
 #' approaches (b) and (c); the fitted coefficients vary, but these evaluation
 #' data do not. Approach (a), which averages over resampled covariates, is not
 #' implemented. See \code{\link{effects.fmlogit}} for the weighting details.
-#' Mullahy's tables use Hansen C2 bootstrap intervals; these summaries report
-#' standard errors and normal Wald inference.
+#' Mullahy's tables use Hansen C2 bootstrap intervals. Bootstrap summaries here
+#' report Efron percentile intervals alongside SEs and normal Wald inference.
 #' Significance symbols in coefficient and compact tables follow the stored
 #' two-sided normal p-values.
 #' Fitted-model summaries report the maximised quasi-log-likelihood, rather
@@ -157,6 +176,17 @@
 #' likelihood and changes when the input weights are rescaled.
 #' Optimisation details report the \code{maxLik} method,
 #' iteration count, convergence code, and message.
+#'
+#' The \code{timings} vector stores elapsed seconds at full precision. Summaries
+#' print optimisation, bootstrap and Krinsky-Robb simulation times on one line,
+#' to two decimal places. Timings use \code{Sys.time()} and measure wall-clock
+#' time, including elapsed parallel work rather than the sum of worker CPU
+#' times. Data preparation, starting values and analytical covariance calculations
+#' are outside these timings. Saved bootstrap refits retain their original
+#' elapsed time; bootstrap-effect timing also includes evaluation of those
+#' refits. Counts on the timing line include all attempted bootstrap replications,
+#' while bootstrap tables use successful replications only. Timings vary with
+#' the machine and current workload.
 #'
 #' @references
 #' \insertAllCited{}
@@ -207,7 +237,7 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
                             se = NULL, cluster = NULL, R = 1000, seed = 1,
                             parallel = c("no", "multicore", "snow"),
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
-                            progress = interactive(), ...) {
+                            progress = interactive(), level = 0.95, ...) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit object.")
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
     stop("'progress' must be TRUE or FALSE.")
@@ -218,6 +248,7 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
                              parallel = parallel, ncpus = ncpus, cl = cl,
                              progress = progress)
   }
+  if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   ynames <- names(object$estimates)
   xnames <- rownames(object$estimates[[1L]])
   if (length(varlist) == 0) varlist <- xnames
@@ -250,6 +281,13 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
     coefficients <- do.call(rbind, tables)
     rownames(coefficients) <- paste(rep(ynames, each = n.vars),
                                     rep(varlist, times = J-1L), sep = ":")
+    if (identical(object$se.method, "boot")) {
+      columns <- unlist(lapply(seq_len(J-1L), function(j) {
+        var.col.no + (j-1L)*length(xnames)
+      }), use.names = FALSE)
+      coefficients <- bootstrapTable(coefficients,
+        object$bootstrap$estimates[, columns, drop = FALSE], level)
+    }
     optimiser <- object$optimiser
     if (is.null(optimiser)) {
       optimiser <- list(type = object$fit.control$method, iterations = NA,
@@ -259,8 +297,8 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
                    coefficients = coefficients, tables = tables, estimates = store.mat,
                    baseline = object$baseline, likelihood = object$likelihood,
                    se.method = summaryInference(object)$method,
-                   inference = summaryInference(object),
-                   maximType = optimiser$type, iterations = optimiser$iterations,
+                   inference = summaryInference(object), timings = object$timings,
+                   level = level, maximType = optimiser$type, iterations = optimiser$iterations,
                    returnCode = optimiser$code, returnMessage = optimiser$message,
                    digits = digits, add.info = add.info), modelFitStatistics(object))
     if (add.info) {
@@ -292,7 +330,7 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
                                     R = 1000, seed = 1,
                                     parallel = c("no", "multicore", "snow"),
                                     ncpus = getOption("boot.ncpus", 1L), cl = NULL,
-                                    progress = interactive(), ...) {
+                                    progress = interactive(), level = 0.95, ...) {
   if (!inherits(object, "fmlogit.margins")) stop("'object' must be an fmlogit.margins object.")
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
     stop("'progress' must be TRUE or FALSE.")
@@ -318,6 +356,7 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
     object <- do.call(effects.fmlogit,
                       c(list(object = object$model), object$specification, override))
   }
+  if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   ynames <- rownames(object$effects)
   xnames <- colnames(object$effects)
   if (length(varlist) == 0) varlist <- xnames
@@ -354,11 +393,17 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
       matrix(as.vector(object$effects[, var.col.no, drop = FALSE]), ncol = 1L,
               dimnames = list(NULL, "Estimate"))
     } else do.call(rbind, tables)
+    if (identical(object$se.method, "boot")) {
+      columns <- unlist(lapply(var.col.no, function(k) seq_len(J) + (k-1L)*J),
+                          use.names = FALSE)
+      tab <- bootstrapTable(tab, object$bootstrap.estimates[, columns, drop = FALSE], level)
+    }
     tab <- data.frame(Term = rep(varlist, each = J),
                        Outcome = rep(ynames, times = n.vars), tab,
                        row.names = NULL, check.names = FALSE, stringsAsFactors = FALSE)
     out <- c(list(estimates = store.mat, table = tab, tables = tables,
-                   digits = digits, add.info = add.info), marginSpecification(object, varlist))
+                   digits = digits, add.info = add.info, level = level,
+                   timings = object$timings), marginSpecification(object, varlist))
     if (add.info) {
       out$expl <- expl
       out$sigcode <- sig.print
@@ -385,8 +430,9 @@ summary.fmlogit.margins <- function(object, varlist = NULL, sepline = FALSE,
 
 summary.fmlogit.wtp <- function(object, varlist = NULL, sepline = FALSE,
                                 digits = 3, sigcode = c(0.05, 0.01, 0.001),
-                                print = FALSE, ...) {
+                                print = FALSE, level = 0.95, ...) {
   if (!inherits(object, "fmlogit.wtp")) stop("'object' must be an fmlogit.wtp object.")
+  if (missing(digits) && identical(object$se.method, "boot")) digits <- 4L
   has.se <- identical(colnames(object$wtp), c("Estimate", "Std. Error", "z value", "Pr(>|z|)"))
   xnames <- if (has.se) rownames(object$wtp) else colnames(object$wtp)
   if (length(varlist) == 0) varlist <- xnames
@@ -401,7 +447,9 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, sepline = FALSE,
     numeric.table <- matrix(as.vector(tab), ncol = 1L, dimnames = list(NULL, "Estimate"))
   } else {
     tab <- object$wtp[var.col.no, , drop = FALSE]
-    numeric.table <- tab
+    numeric.table <- if (identical(object$se.method, "boot")) {
+      bootstrapTable(tab, object$bootstrap.estimates[, var.col.no, drop = FALSE], level)
+    } else tab
     est <- matrix(tab[, 1L], ncol = 1L, dimnames = list(varlist, NULL))
     se.mat <- matrix(tab[, 2L], ncol = 1L)
     p.values <- matrix(tab[, 4L], ncol = 1L)
@@ -421,7 +469,7 @@ summary.fmlogit.wtp <- function(object, varlist = NULL, sepline = FALSE,
                         check.names = FALSE, stringsAsFactors = FALSE),
     description = description, at = object$at, contrasts = contrasts,
     values = object$values, inference = summaryInference(object),
-    digits = digits, add.info = TRUE)
+    timings = object$timings, level = level, digits = digits, add.info = TRUE)
   class(store.mat) <- c("summary.fmlogit.wtp", class(store.mat))
   if (print) print(store.mat)
   store.mat
@@ -443,16 +491,16 @@ summaryInference <- function(object) {
   }
   info <- list(method = method)
   if (!is.null(object$coefficient.se.method)) {
-    method <- object$coefficient.se.method
-    info$coefficient.method <- switch(method, HC = "HC0", CR = "CR0", method)
+    coefficient.method <- object$coefficient.se.method
+    info$coefficient.method <- switch(coefficient.method, HC = "HC0", CR = "CR0", coefficient.method)
   }
   n.clusters <- object$n.clusters
   if (is.null(n.clusters)) n.clusters <- object$model$n.clusters
   if (!is.null(n.clusters)) info$clusters <- n.clusters
   if (!is.null(object$R) && object$R > 0) info$R <- object$R
-  bootstrap <- object$bootstrap
-  if (is.null(bootstrap)) bootstrap <- object$model$bootstrap
-  if (identical(method, "boot") && !is.null(bootstrap)) {
+  bootstrap <- object[["bootstrap"]]
+  if (is.null(bootstrap)) bootstrap <- object$model[["bootstrap"]]
+  if (!is.null(bootstrap)) {
     info$replications <- nrow(bootstrap$estimates)
     if (!is.null(bootstrap$success)) {
       info$attempted <- length(bootstrap$success)
@@ -468,9 +516,10 @@ summaryMetadata <- function(out, object, tables) {
   attr(out, "tables") <- tables
   attr(out, "vcov.full") <- object$vcov.full
   attr(out, "cov.list") <- object$cov.list
-  bootstrap <- object$bootstrap
-  if (is.null(bootstrap)) bootstrap <- object$model$bootstrap
+  bootstrap <- object[["bootstrap"]]
+  if (is.null(bootstrap)) bootstrap <- object$model[["bootstrap"]]
   attr(out, "bootstrap") <- bootstrap
+  attr(out, "timings") <- object$timings
   if (inherits(object, c("fmlogit", "fmlogit.margins"))) {
     class(out) <- c("summary.fmlogit", class(out))
   }
@@ -486,11 +535,13 @@ summaryMarginTables <- function(object, var.col.no) {
 
 #' @rdname summary.fmlogit
 #' @param x A fitted-model or margins summary.
-#' @param signif.stars Show the usual significance symbols? Model summaries
-#'   follow the R option; margins and valued aggregates default to \code{FALSE}.
+#' @param signif.stars Show the usual significance symbols? Analytical model
+#'   summaries follow the R option; bootstrap and effect summaries default to
+#'   \code{FALSE}.
 #' @export
 print.summary.fmlogit <- function(x, digits = NULL,
                                   signif.stars = getOption("show.signif.stars"), ...) {
+  if (identical(x$se.method, "boot") && missing(signif.stars)) signif.stars <- FALSE
   if (is.null(digits)) {
     digits <- if (is.data.frame(x) || is.null(x$coefficients)) {
       getOption("digits")
@@ -512,7 +563,11 @@ print.summary.fmlogit <- function(x, digits = NULL,
   cat("\nBaseline: ", x$baseline, " (coefficients fixed at zero)\n", sep = "")
   printInference(x$inference)
   cat("\nCoefficients:\n")
-  stats::printCoefmat(x$coefficients, digits = digits, signif.stars = signif.stars, ...)
+  if (identical(x$se.method, "boot")) {
+    tab <- data.frame(Term = rownames(x$coefficients), x$coefficients,
+                       row.names = NULL, check.names = FALSE, stringsAsFactors = FALSE)
+    printEstimates(tab, digits = digits, signif.stars = signif.stars, ...)
+  } else stats::printCoefmat(x$coefficients, digits = digits, signif.stars = signif.stars, ...)
 
   if (x$add.info) {
     cat("\nIn-sample share diagnostics:\n")
@@ -538,6 +593,8 @@ print.summary.fmlogit <- function(x, digits = NULL,
     cat("AIC:", format(x$aic, digits = digits), "\n")
     cat("\nOptimiser: ", x$maximType, "\nIterations: ", x$iterations,
         "\nConvergence code: ", x$returnCode, "\nMessage: ", x$returnMessage, "\n", sep = "")
+    cat("\n")
+    printTimings(x$timings, x$inference)
   }
   cat("\n")
   invisible(x)

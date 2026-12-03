@@ -286,6 +286,10 @@ initEst <- function(y, x, weights = NULL) {
 #' vectors. Summary methods can select another inference method without changing
 #' the fitted object. Supplying `boot = TRUE` saves the refits for reuse in
 #' coefficient and marginal-effect summaries, avoiding repeated optimisation.
+#' Bootstrap summaries add the bootstrap mean, bootstrap SE and percentile
+#' confidence limits to the original estimate and normal Wald test. The limits
+#' are empirical quantiles of successful refits, with their confidence level
+#' selected through [summary.fmlogit()].
 #' The progress bar counts attempted refits, including failures. With parallel
 #' workers, it advances after batches complete in the main process. Reusing
 #' saved refits does not repeat optimisation or show a refitting bar.
@@ -301,7 +305,7 @@ initEst <- function(y, x, weights = NULL) {
 #' processed design, including `(Intercept)` and factor columns, followed by
 #' numeric coefficients for every outcome. An asterisk marks the baseline
 #' outcome in the pseudo formula; its coefficients are fixed at zero.
-#' [summary.fmlogit()] prints a numeric normal Wald table labelled by
+#' [summary.fmlogit()] prints a numeric coefficient table labelled by
 #' non-baseline outcome and covariate using the selected standard errors,
 #' together with response-scale diagnostics and compact optimisation details.
 #' Its observed and fitted mean shares, RMSE, and endpoint summaries describe weighted in-sample fit;
@@ -313,6 +317,13 @@ initEst <- function(y, x, weights = NULL) {
 #' AIC is calculated as `-2*likelihood + 2*K*(J-1)` on the original weight
 #' scale. This is a descriptive criterion based on the quasi-log-likelihood,
 #' rather than a full distributional likelihood.
+#' Optimisation and bootstrap work are timed separately with `Sys.time()`.
+#' `timings` stores elapsed seconds at full precision; summaries print them on
+#' one line to two decimal places. The optimisation timer surrounds the
+#' `maxLik()` call and excludes data preparation, starting values and the
+#' analytical covariance calculation. Bootstrap timing includes the resampling
+#' and refitting work, including elapsed parallel work. Saved refits retain
+#' their original timing when reused.
 #'
 #' @return An object of class `"fmlogit"`. `raw.estimates` contains the stacked
 #'   non-baseline coefficients; `estimates` contains their selected Wald tables.
@@ -321,6 +332,8 @@ initEst <- function(y, x, weights = NULL) {
 #'   `call` retains the actual function call, while `formula.text` describes
 #'   the processed design used in the printed pseudo formula. `optimiser`
 #'   records the method, iteration count, convergence code, and message.
+#'   `timings` contains elapsed seconds for `optimisation` and, when computed,
+#'   `bootstrap`.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
 #'   `cluster` contains the retained cluster labels, and `n.clusters` counts
 #'   clusters with positive weights; both are NULL without cluster identifiers.
@@ -334,6 +347,7 @@ initEst <- function(y, x, weights = NULL) {
 #'   observations or clusters to retained rows. Its `result` is a `boot` object;
 #'   `boot::boot.array(result, indices = TRUE)` recovers the sampled unit indices. The final column
 #'   of `result$t` contains optimiser convergence codes, after the coefficients.
+#'   `bootstrap$elapsed` stores elapsed seconds for the bootstrap refits.
 #'   `fit.control` retains the optimisation settings for bootstrap refits.
 #'
 #' @references
@@ -508,10 +522,12 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                        rep(xnames, times = J-1L), sep = ":")
   names(theta.init) <- param.names
 
+  tic0 <- Sys.time()
   opt <- maxLik::maxLik(logLik = loglikObs, grad = scoreObs, hess = hessian,
                         start = theta.init, method = method,
                         control = list(iterlim = iterlim, reltol = reltol,
                                        printLevel = print.level), ...)
+  optimisation.time <- as.numeric(difftime(Sys.time(), tic0, units = "secs"))
   theta.hat <- as.numeric(opt$estimate)
   names(theta.hat) <- param.names
   if (any(!is.finite(theta.hat))) stop("The optimiser returned non-finite coefficients.")
@@ -529,6 +545,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   object <- structure(list(
     call = call,
     formula.text = formula.text,
+    timings = c(optimisation = optimisation.time),
     optimiser = list(type = opt$type, iterations = unname(opt$iterations),
                       code = as.integer(opt$code), message = opt$message),
     raw.estimates = theta.hat,

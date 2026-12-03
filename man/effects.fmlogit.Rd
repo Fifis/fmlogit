@@ -89,6 +89,11 @@ errors are requested. These are used for inference on aggregate effects in
 \item{jacobian}{Exact effect Jacobian for analytical inference.}
 \item{se.method, coefficient.se.method}{Selected effect and coefficient methods.}
 \item{R}{Successful bootstrap replications or Krinsky-Robb draws, otherwise zero.}
+\item{bootstrap.estimates}{A matrix with one row per successful bootstrap
+replication, ordered by covariate and then outcome. Present for bootstrap
+inference and reused for percentile confidence intervals.}
+\item{timings}{Elapsed seconds for optimisation and any bootstrap or
+simulation work used in producing the object.}
 \item{model, specification}{The fitted model and effect specification, retained
 so a summary can select a different inference method.}
 \item{expl}{A brief description of the effects and inference.}
@@ -143,6 +148,9 @@ do not determine the resampling probabilities.
 Progress counts attempted refits, including failures, and advances in batches
 in the main process with parallel workers. Saved refits are reused without
 optimisation; their effect evaluations have a separate progress bar.
+Successful bootstrap effect draws are saved for summaries. They provide
+bootstrap means, SEs and percentile confidence limits without repeating the
+coefficient refits or effect evaluations.
 
 For \code{marg.type = "aveacr"}, each coefficient refit is evaluated over
 the original retained covariate rows and averaged with the original
@@ -168,10 +176,18 @@ covariates and averaging weights fixed. They measure coefficient uncertainty
 for these evaluation data. They do not include the additional variation in
 the covariate distribution covered by approach (a), survey stratification
 or finite-population corrections. Mullahy's tables use Hansen C2 bootstrap
-intervals; the package reports SEs and normal Wald inference.
+intervals. Bootstrap summaries here add Efron percentile intervals to SEs
+and normal Wald inference; see \code{\link{summary.fmlogit}}.
 A supplied seed preserves the caller's RNG state; use \code{seed = NULL}
 to control reproducibility externally. All z statistics and two-sided
 p-values use a normal approximation.
+Elapsed Krinsky-Robb simulation time is measured with \code{Sys.time()},
+including the coefficient draws, effect evaluations and sample covariance.
+The \code{timings} vector retains the fitted model's optimisation and
+bootstrap times, with simulation time added when computed. For bootstrap
+effects, their evaluation time is added to the original refitting time.
+Analytical effect calculations are not timed. Summaries print these elapsed
+seconds on one line to two decimal places.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 30))

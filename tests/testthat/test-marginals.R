@@ -161,6 +161,7 @@ test_that("Krinsky-Robb simulations are reproducible", {
   object <- simulatedMargins(N = 300L, seed = 1)
   a <- effects.fmlogit(object, se = "KR0", R = 10)
   b <- effects.fmlogit(object, se = "KR0", R = 10)
+  a$timings <- b$timings <- NULL  # Elapsed time varies; statistical results must agree.
   expect_identical(a, b)
 
   # The global RNG state must be restored
@@ -178,5 +179,6 @@ test_that("Krinsky-Robb simulations are reproducible", {
   a <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 10)
   set.seed(123)
   b <- effects.fmlogit(object, se = "KR0", seed = NULL, R = 10)
+  a$timings <- b$timings <- NULL  # Elapsed time varies; statistical results must agree.
   expect_identical(a, b)
 })

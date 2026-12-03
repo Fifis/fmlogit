@@ -107,6 +107,8 @@ quasi-log-likelihood. \code{conv.code} and \code{convergence} describe optimisat
 \code{call} retains the actual function call, while \code{formula.text} describes
 the processed design used in the printed pseudo formula. \code{optimiser}
 records the method, iteration count, convergence code, and message.
+\code{timings} contains elapsed seconds for \code{optimisation} and, when computed,
+\code{bootstrap}.
 \code{count}, \code{y}, \code{x}, \code{weights}, and \code{row.no} describe the retained sample.
 \code{cluster} contains the retained cluster labels, and \code{n.clusters} counts
 clusters with positive weights; both are NULL without cluster identifiers.
@@ -120,6 +122,7 @@ When requested, \code{bootstrap} contains successful \code{estimates}, a logical
 observations or clusters to retained rows. Its \code{result} is a \code{boot} object;
 \code{boot::boot.array(result, indices = TRUE)} recovers the sampled unit indices. The final column
 of \code{result$t} contains optimiser convergence codes, after the coefficients.
+\code{bootstrap$elapsed} stores elapsed seconds for the bootstrap refits.
 \code{fit.control} retains the optimisation settings for bootstrap refits.
 }
 \description{
@@ -225,6 +228,10 @@ The covariance is the ordinary sample covariance of the successful coefficient
 vectors. Summary methods can select another inference method without changing
 the fitted object. Supplying \code{boot = TRUE} saves the refits for reuse in
 coefficient and marginal-effect summaries, avoiding repeated optimisation.
+Bootstrap summaries add the bootstrap mean, bootstrap SE and percentile
+confidence limits to the original estimate and normal Wald test. The limits
+are empirical quantiles of successful refits, with their confidence level
+selected through \code{\link[=summary.fmlogit]{summary.fmlogit()}}.
 The progress bar counts attempted refits, including failures. With parallel
 workers, it advances after batches complete in the main process. Reusing
 saved refits does not repeat optimisation or show a refitting bar.
@@ -240,7 +247,7 @@ Printing the fitted object shows a pseudo formula under \code{Call} for the
 processed design, including \code{(Intercept)} and factor columns, followed by
 numeric coefficients for every outcome. An asterisk marks the baseline
 outcome in the pseudo formula; its coefficients are fixed at zero.
-\code{\link[=summary.fmlogit]{summary.fmlogit()}} prints a numeric normal Wald table labelled by
+\code{\link[=summary.fmlogit]{summary.fmlogit()}} prints a numeric coefficient table labelled by
 non-baseline outcome and covariate using the selected standard errors,
 together with response-scale diagnostics and compact optimisation details.
 Its observed and fitted mean shares, RMSE, and endpoint summaries describe weighted in-sample fit;
@@ -252,6 +259,13 @@ under an independence convention without a clustering adjustment.
 AIC is calculated as \code{-2*likelihood + 2*K*(J-1)} on the original weight
 scale. This is a descriptive criterion based on the quasi-log-likelihood,
 rather than a full distributional likelihood.
+Optimisation and bootstrap work are timed separately with \code{Sys.time()}.
+\code{timings} stores elapsed seconds at full precision; summaries print them on
+one line to two decimal places. The optimisation timer surrounds the
+\code{maxLik()} call and excludes data preparation, starting values and the
+analytical covariance calculation. Bootstrap timing includes the resampling
+and refitting work, including elapsed parallel work. Saved refits retain
+their original timing when reused.
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)

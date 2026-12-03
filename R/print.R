@@ -14,10 +14,14 @@ modelFormula <- function(y, x) {
 #' Marginal effects and their valued aggregates are displayed in a compact
 #' table, preceded by a sentence describing their evaluation and a statement
 #' of the SE method. Aggregate displays also show the supplied outcome values.
+#' Bootstrap summaries include the bootstrap mean, bootstrap SE and percentile
+#' confidence limits. Effect summaries report elapsed optimisation, bootstrap
+#' and simulation seconds on one line, to two decimal places.
 #'
 #' @param x An object of class \code{"fmlogit"},
 #'   \code{"fmlogit.margins"}, or \code{"fmlogit.wtp"}.
-#' @param digits Number of significant digits to display.
+#' @param digits Number of significant digits to display. Effect summaries
+#'   default to four for bootstrap inference and three otherwise.
 #' @param ... Further arguments passed to the corresponding table-printing
 #'   function.
 #' @return The input object, invisibly.
@@ -40,8 +44,9 @@ print.fmlogit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 
 #' @rdname print.fmlogit
 #' @export
-print.fmlogit.margins <- function(x, digits = 3L, ...) {
-  print(summary(x, digits = digits), ...)
+print.fmlogit.margins <- function(x, digits = NULL, ...) {
+  out <- if (is.null(digits)) summary(x) else summary(x, digits = digits)
+  print(out, ...)
   invisible(x)
 }
 
@@ -77,8 +82,9 @@ printInference <- function(info, margins = FALSE) {
 
 #' @rdname print.fmlogit
 #' @export
-print.fmlogit.wtp <- function(x, digits = 3L, ...) {
-  print(summary(x, digits = digits), ...)
+print.fmlogit.wtp <- function(x, digits = NULL, ...) {
+  out <- if (is.null(digits)) summary(x) else summary(x, digits = digits)
+  print(out, ...)
   invisible(x)
 }
 
@@ -110,14 +116,55 @@ printEffects <- function(x, digits, signif.stars = FALSE, ...) {
     tab <- data.frame(tab[labels], Contrast = contrast, tab[setdiff(names(tab), labels)],
                        check.names = FALSE, stringsAsFactors = FALSE)
   }
+  printEstimates(tab, digits = digits, signif.stars = signif.stars, ...)
+  if (x$add.info) printTimings(x$timings, x$inference)
+  cat("\n")
+}
+
+# The same numeric columns are used for coefficients, margins and valued aggregates.
+printEstimates <- function(tab, digits, signif.stars = FALSE, ...) {
+  bootstrap <- "Boot. Mean" %in% names(tab)
+  p.values <- tab[["Pr(>|z|)"]]
   for (column in names(tab)[vapply(tab, is.numeric, logical(1))]) {
-    tab[[column]] <- format(signif(tab[[column]], digits), trim = TRUE)
+    tab[[column]] <- if (bootstrap) {
+      vapply(tab[[column]], format, character(1), digits = digits, trim = TRUE)
+    } else format(signif(tab[[column]], digits), trim = TRUE)
   }
   if ("Pr(>|z|)" %in% names(tab)) {
-    p.values <- x$table[["Pr(>|z|)"]]
-    tab[["Pr(>|z|)"]] <- format.pval(p.values, digits = digits)
+    tab[["Pr(>|z|)"]] <- if (bootstrap) {
+      vapply(p.values, format.pval, character(1), digits = digits)
+    } else format.pval(p.values, digits = digits)
+    if (bootstrap) tab[["Pr(>|z|)"]] <- gsub(" ", "", tab[["Pr(>|z|)"]], fixed = TRUE)
     if (signif.stars) tab$Signif. <- asterisk(p.values)
   }
+  if (bootstrap) {
+    names(tab)[names(tab) == "Estimate"] <- "Est."
+    names(tab) <- sub(" %$", "%", names(tab))
+    names(tab)[names(tab) == "Boot. Mean"] <- "Mean"
+    names(tab)[names(tab) == "Boot. SE"] <- "SE"
+    names(tab)[names(tab) == "z value"] <- "z"
+    names(tab)[names(tab) == "Pr(>|z|)"] <- "p"
+  }
   print(tab, row.names = FALSE, right = TRUE, quote = FALSE, ...)
-  cat("\n")
+  if (bootstrap) cat("Mean and SE refer to bootstrap replications.\n")
+}
+
+# Timings are wall-clock seconds; replication counts describe attempted refits.
+printTimings <- function(timings, info) {
+  parts <- character()
+  if ("optimisation" %in% names(timings)) {
+    parts <- sprintf("Optimisation took %.2f seconds", timings[["optimisation"]])
+  }
+  if ("bootstrap" %in% names(timings)) {
+    R <- info$attempted
+    if (is.null(R)) R <- info$R
+    if (is.null(R)) R <- info$replications
+    parts <- c(parts, sprintf("bootstrapping %d replications took %.2f seconds", R,
+                               timings[["bootstrap"]]))
+  }
+  if ("simulation" %in% names(timings)) {
+    parts <- c(parts, sprintf("Krinsky-Robb simulation with %d draws took %.2f seconds", info$R,
+                               timings[["simulation"]]))
+  }
+  if (length(parts)) cat(paste(parts, collapse = ", "), "\n", sep = "")
 }

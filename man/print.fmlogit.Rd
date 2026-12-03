@@ -8,15 +8,16 @@
 \usage{
 \method{print}{fmlogit}(x, digits = max(3L, getOption("digits") - 3L), ...)
 
-\method{print}{fmlogit.margins}(x, digits = 3L, ...)
+\method{print}{fmlogit.margins}(x, digits = NULL, ...)
 
-\method{print}{fmlogit.wtp}(x, digits = 3L, ...)
+\method{print}{fmlogit.wtp}(x, digits = NULL, ...)
 }
 \arguments{
 \item{x}{An object of class \code{"fmlogit"},
 \code{"fmlogit.margins"}, or \code{"fmlogit.wtp"}.}
 
-\item{digits}{Number of significant digits to display.}
+\item{digits}{Number of significant digits to display. Effect summaries
+default to four for bootstrap inference and three otherwise.}
 
 \item{...}{Further arguments passed to the corresponding table-printing
 function.}
@@ -31,6 +32,9 @@ marks the baseline outcome in the pseudo formula.
 Marginal effects and their valued aggregates are displayed in a compact
 table, preceded by a sentence describing their evaluation and a statement
 of the SE method. Aggregate displays also show the supplied outcome values.
+Bootstrap summaries include the bootstrap mean, bootstrap SE and percentile
+confidence limits. Effect summaries report elapsed optimisation, bootstrap
+and simulation seconds on one line, to two decimal places.
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3)

@@ -23,6 +23,10 @@
 #'   \code{values} retains the supplied outcome values; \code{description},
 #'   \code{at}, \code{contrasts}, \code{nobs}, and \code{inference} retain
 #'   compact information for printing.
+#'   \code{timings} retains the elapsed optimisation, bootstrap and simulation
+#'   times from the input margins. For bootstrap inference,
+#'   \code{bootstrap.estimates} contains one aggregate-effect vector per
+#'   successful replication, used for means and percentile confidence limits.
 #' @details
 #' Let \eqn{p_j(x)} be the fitted share of outcome \eqn{j}, and let \eqn{v_j}
 #' be its supplied value. The mean value and the effect of covariate \eqn{k} are
@@ -102,6 +106,10 @@
 #' per selected covariate. Its columns give the estimate, standard error,
 #' z statistic, and two-sided p-value. Without standard errors, the point
 #' estimates form one row, with covariates in columns.
+#' Bootstrap summaries also show the bootstrap mean, bootstrap SE and percentile
+#' confidence limits at the level selected through \code{summary()}.
+#' The expanded numeric table is available in
+#' \code{attr(summary(result), "summary")$table}.
 #'
 #' A marginal estimate is in value units per unit of the covariate; it is a
 #' local derivative, not an exact finite change. A discrete estimate is the
@@ -126,6 +134,7 @@
 #' profiles, holding other design columns at their weighted means; it does not
 #' plot WTP levels or the average effect over the sample. Its bars extend one
 #' standard error in each direction, rather than forming 95\% intervals.
+#' Bootstrap percentile limits from the summary can be used for interval bars.
 #' }
 #'
 #' \subsection{Uncertainty}{
@@ -136,10 +145,15 @@
 #' Outcome effects sum to zero and should not be treated as independent when
 #' combining their standard errors. Uncertainty in the supplied values is not
 #' included in this calculation.
-#' Older margins objects without this covariance must be recomputed with
-#' \code{effects.fmlogit(..., se = TRUE)}. Plotting uses this same calculation.
+#' This covariance is supplied by \code{effects.fmlogit(..., se = TRUE)}.
+#' Plotting uses the same calculation.
 #' Adding a common constant to the supplied values leaves estimates and SEs
 #' unchanged because the outcome effects sum to zero.
+#' For bootstrap inference, the supplied values are applied to each successful
+#' effect draw. Summaries use those aggregate draws for the bootstrap mean, SE
+#' and percentile confidence limits, retaining covariance between outcomes.
+#' Saved elapsed times describe the input estimation and inference; the final
+#' aggregation is not timed separately.
 #'
 #' If the input object has no standard errors, only aggregate point effects are returned.
 #' }
@@ -258,7 +272,7 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   }
   outlist <- c(list(wtp = tabout,
                      values = stats::setNames(wtp.vec, rownames(object$effects)),
-                     inference = summaryInference(object)),
+                     inference = summaryInference(object), timings = object$timings),
                  marginSpecification(object, varlist, aggregate = TRUE))
   if (indv.obs) outlist$wtp.obs <- wtp.mat
   outlist$se.method <- object$se.method
@@ -270,11 +284,17 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   outlist$inference$method <- outlist$se.method
   if (has.se) {
     outlist$cov.list <- object$cov.list[varlist]
-    if (!is.null(object$vcov.full)) {
+    if (!is.null(object$vcov.full) || !is.null(object$bootstrap.estimates)) {
       map <- matrix(0, nrow = n.vars, ncol = J*length(xnames))
       for (k in seq_len(n.vars)) map[k, seq_len(J) + (var.col.no[k]-1L)*J] <- values
-      outlist$vcov.full <- map %*% object$vcov.full %*% t(map)
-      dimnames(outlist$vcov.full) <- list(varlist, varlist)
+      if (!is.null(object$vcov.full)) {
+        outlist$vcov.full <- map %*% object$vcov.full %*% t(map)
+        dimnames(outlist$vcov.full) <- list(varlist, varlist)
+      }
+      if (!is.null(object$bootstrap.estimates)) {
+        outlist$bootstrap.estimates <- object$bootstrap.estimates %*% t(map)
+        colnames(outlist$bootstrap.estimates) <- varlist
+      }
     }
   }
   outlist$coefficient.se.method <- object$coefficient.se.method

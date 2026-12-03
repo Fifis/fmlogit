@@ -2,13 +2,8 @@
 
 - Compare functionality with Stata's [fmlogit](https://maartenbuis.nl/software/fmlogit.html), add missing features
 - Test and improve the plotting codes; implement plotting methods for objects
-- Implement finite-sample corrections of HC0 and CR0; add an option to select HC0 or HC1
-- Implement jack-knife standard errors (slow)
 - This about parallelilising estimation for large data sets (when convergence is slow)
-- Create a summary method for the fit to display a table and diagnostics, like `summary.glm()`;
-  print methods are arguably even more important
 - Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
-- Measure time in `fmlogit` optimisation and `effects` KR simulations
 - Make sure that all `\eqn`s and `deqn`s in the documentation have a plain-text fall-back.
 - DEV: Ensure unit-test coverage >90%
 - DEV: Check correspondence between functions and their documentation (which might be
@@ -26,7 +21,9 @@
 * Feature: added row and whole-cluster pairs bootstraps, with saved refits shared by coefficient and partial-effect inference
 * Feature: added `boot = TRUE` to save bootstrap refits in any case; `se = "boot"` saves and selects bootstrap inference
 * Feature: added inference-method overrides to coefficient and partial-effect summaries, including replacement cluster IDs
-* Feature: added native `boot` parallel controls (`parallel`, `ncpus`, and `cl`) 
+* Feature: added native `boot` parallel controls (`parallel`, `ncpus`, and `cl`)
+* Feature: summaries report elapsed optimisation, bootstrap and simulation times in seconds to two decimal places
+* Feature: bootstrap summaries report bootstrap means, SEs and Efron percentile confidence intervals, with a choice of confidence level
 * Breaking: `effects.fmlogit(se = TRUE)` now inherits the fitted model's inference method; use `se = "KR1"` for Krinsky--Robb simulation
 * Misc: bootstrap seeds now preserve the caller's RNG state
 

@@ -149,6 +149,7 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   parallel <- match.arg(parallel)
   if (!is.numeric(ncpus) || length(ncpus) != 1L || !is.finite(ncpus) ||
       ncpus < 1 || ncpus != floor(ncpus)) stop("'ncpus' must be a positive integer.")
+  tic0 <- Sys.time()
   bar <- progressBar(progress, R, "Bootstrap refits")
   on.exit(if (!is.null(bar)) close(bar), add = TRUE)
   if (!is.null(seed)) {
@@ -223,7 +224,8 @@ bootstrapModel <- function(object, R = 399, seed = 1,
   }
   list(estimates = result$t[success, seq_len(d), drop = FALSE], result = result,
        units = units, success = success, R = R, cluster = object$cluster,
-       seed = seed, parallel = parallel, ncpus = ncpus)
+       seed = seed, parallel = parallel, ncpus = ncpus,
+       elapsed = as.numeric(difftime(Sys.time(), tic0, units = "secs")))
 }
 
 # Select inference on a copy: summaries can compare methods without changing the fit.
@@ -261,7 +263,11 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
   if (se %in% c("CR0", "CR1") && is.null(object$cluster)) {
     stop("CR0 and CR1 require cluster identifiers.")
   }
-  if (changed) object$bootstrap <- NULL
+  if (changed) {
+    object$bootstrap <- NULL
+    object$timings <- object$timings[names(object$timings) != "bootstrap"]
+  }
+  if (!is.null(object$bootstrap$elapsed)) object$timings["bootstrap"] <- object$bootstrap$elapsed
   if (!changed && identical(se, current.method) && !is.null(object$vcov.full)) {
     object$se.method <- se
     return(object)
@@ -270,6 +276,7 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
     if (is.null(object$bootstrap)) {
       object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl, progress)
     }
+    if (!is.null(object$bootstrap$elapsed)) object$timings["bootstrap"] <- object$bootstrap$elapsed
     vcov.full <- stats::cov(object$bootstrap$estimates)
   } else {
     vcov.full <- modelCovariance(object, se)

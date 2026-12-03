@@ -409,6 +409,21 @@ Mullahy's fixed-evaluation approaches (b) and (c), described below.
 Saved refits are reused
 regardless of the later `R` argument, avoiding repeated optimisation.
 
+Bootstrap summaries show the original estimate, bootstrap mean, bootstrap
+SE, z statistic, p-value and Efron percentile confidence limits. The default
+`level = 0.95` uses the 2.5th and 97.5th percentiles of the successful
+bootstrap estimates. Supply another `level` to `summary()` to change these
+limits. Means, SEs and quantiles give equal weight to successful
+replications. Weights have already entered each fit or effect calculation.
+The original estimate remains the point estimate, with the bootstrap mean
+shown separately. Bootstrap tables default to four significant digits;
+the stored numerical results retain full precision.
+
+Bootstrap margins save the effect draws in `bootstrap.estimates`, and
+`wtp()` applies the supplied values to each of those draws. Summaries can
+therefore calculate aggregate percentile intervals, or change the confidence
+level, without repeating the bootstrap or effect evaluations.
+
 Bootstrap controls follow `boot::boot()`: `parallel = "no"`, `"multicore"`,
 or `"snow"`, with `ncpus` and an optional `cl` for snow workers. Adding
 `parallel = "snow", ncpus = 2, progress = TRUE` to the fit above uses two processes
@@ -421,6 +436,19 @@ replications, including failures; parallel bars advance after batches complete
 in the main process. Saved refits are reused without new optimisation, while
 bootstrap effect evaluations can have a separate bar. Supplying only `progress`
 to a summary retains the stored inference.
+
+Elapsed seconds are measured with `Sys.time()` and saved in `timings`.
+The optimisation timer surrounds the joint `maxLik()` call, excluding
+data preparation, starting values and analytical covariance calculations.
+The bootstrap timer covers the resampling and refitting work;
+`bootstrap$elapsed` retains this original duration when the refits are
+reused. Bootstrap effects add their draw-evaluation time to that duration.
+Krinsky--Robb has a separate timer for coefficient draws, effect evaluation
+and sample covariance. Effects and valued aggregates retain the timings
+from their input model or margins. Summaries print these times on one line
+to two decimal places. They measure wall-clock time, including elapsed
+parallel work rather than total worker CPU time, and vary across machines
+and workloads.
 
 Fitted-model summaries accept `se = "HC1"`, `"CR1"`, or `"boot"`;
 margins summaries also accept `"KR1"`. The options `"HC0"`, `"CR0"`, and
@@ -444,9 +472,11 @@ explained below.
 Reported $z$ statistics divide the point estimate by its selected standard
 error; two-sided p-values use the standard normal approximation. Wald
 intervals, such as the estimate plus or minus 1.96 standard errors,
-use this same approximation. The package does not report percentile or
-bootstrap-t intervals. Mullahy's Tables 4 and 7 report Hansen C2 bootstrap
-intervals; this package reports SEs and normal Wald inference. For
+use this same approximation. Bootstrap summaries also report Efron
+percentile intervals from the saved draws. Their z statistics and p-values
+remain normal Wald tests, based on the original estimate and bootstrap SE.
+Mullahy's Tables 4 and 7 report Hansen C2 bootstrap intervals, a different
+construction from these percentile intervals. For
 simulations, `seed = 1` is the default and preserves the
 caller's random-number generator state. Use `seed = NULL` with `set.seed()`
 to control simulations externally, and increase `R` when Monte Carlo
