@@ -47,10 +47,14 @@ test_that("Weights remain aligned when incomplete observations are removed", {
   expect_equal(attr(from.original, "vcov.full"), attr(from.retained, "vcov.full"))
 })
 
-test_that("Rank-deficient designs and invalid shares are rejected", {
+test_that("Invalid designs and shares are rejected", {
   s <- simulatedShares(N = 20L, J = 3L, K = 3L)
   x.bad <- cbind(s$x, duplicate = s$x[, 2L])
   expect_error(fmlogit(s$y.multinom, x.bad), "rank-deficient")
+
+  # Factor f creates a column named fb, which already exists as a regressor.
+  x.bad <- data.frame(f = factor(rep(c("a", "b"), each = 10L)), fb = s$x[, "x1"])
+  expect_error(fmlogit(s$y.multinom, x.bad), "Duplicate design column name after factor expansion: 'fb'")
   y.bad <- s$y.multinom
   y.bad[1L, 1L] <- 2
   expect_error(fmlogit(y.bad, s$x), "greater than one")

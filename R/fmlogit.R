@@ -491,6 +491,11 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   } else {
     matrix(1, nrow = nrow(y), ncol = 1L, dimnames = list(NULL, "(Intercept)"))
   }
+  duplicate <- anyDuplicated(colnames(x))
+  if (duplicate) {
+    stop("Duplicate design column name after factor expansion: '", colnames(x)[duplicate],
+         "'. Rename the conflicting covariates.")
+  }
   if (any(!is.finite(x))) stop("'x' contains non-finite design values.")
   if (colnames(x)[1L] != "(Intercept)" || any(x[, 1L] != 1)) {
     stop("Internal error: the design matrix must have an intercept first.")

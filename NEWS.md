@@ -23,6 +23,8 @@
 * Feature: added native `boot` parallel controls (`parallel`, `ncpus`, and `cl`)
 * Feature: summaries report elapsed optimisation, bootstrap and simulation times in seconds to two decimal places
 * Feature: bootstrap summaries report bootstrap means, SEs and Efron percentile confidence intervals, with a choice of confidence level
+* Improvement: sped up many evaluations by 70% through vectorising softmax, reusing probabilities, and evaluate all KR draws together 
+* Improvement: reject duplicate design names immediately after factor expansion as a safety check
 * Breaking: `effects.fmlogit(se = TRUE)` now inherits the fitted model's inference method; use `se = "KR1"` for Krinsky--Robb simulation
 * Misc: bootstrap seeds now preserve the caller's RNG state
 
