@@ -242,6 +242,7 @@ summary.fmlogit <- function(object, varlist = NULL, sepline = FALSE, digits = 3,
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
     stop("'progress' must be TRUE or FALSE.")
   }
+  if (is.null(se) && !is.null(object[["bootstrap"]])) se <- "boot"
   if (!is.null(se) || !is.null(cluster) || !missing(R) || !missing(seed) ||
       !missing(parallel) || !missing(ncpus) || !is.null(cl)) {
     object <- modelInference(object, se = se, cluster = cluster, R = R, seed = seed,
