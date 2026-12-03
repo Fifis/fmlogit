@@ -1,7 +1,7 @@
 weightedExample <- function(seed = 1L, N = 200) {
   s <- simulatedShares(N = N, seed = seed)
   weights <- ifelse(s$x[, "x1"] > 0, 5, 1)
-  fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0", print.level = 0L)
+  fmlogit(s$y.dirichlet, s$x, weights = weights, se = "HC0")
 }
 
 test_that("Population effects use weighted averages and a weighted mean profile", {
@@ -29,8 +29,8 @@ test_that("Weight units do not change effects or their simulated uncertainty", {
   s <- simulatedShares(N = 200L, seed = 1)
   weights <- ifelse(s$x[, "x1"] > 0, 5, 1)
   # Both fits start independently; large weights must not impede convergence
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, print.level = 0L)
-  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, print.level = 0L)
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights)
+  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights)
   expect_equal(fit$raw.estimates, rescaled$raw.estimates, tolerance = 1e-6)
   expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   expect_equal(rescaled$likelihood, 1e4*fit$likelihood, tolerance = 1e-6)
@@ -52,7 +52,7 @@ test_that("A zero-weight outlier does not define the reference profile or endpoi
   outlier <- fit$x[1L, , drop = FALSE]
   outlier[, "x1"] <- 100
   augmented <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
-                       weights = c(fit$weights, 0), beta0 = fit$raw.estimates, print.level = 0L)
+                       weights = c(fit$weights, 0), beta0 = fit$raw.estimates)
 
   for (effect in c("marginal", "discrete")) {
     for (marg.type in c("atmean", "aveacr")) {
@@ -86,8 +86,8 @@ test_that("Rescaling weights preserves simulated uncertainty with few clusters",
   s <- simulatedShares(N = 80L, J = 2L, K = 3L, seed = 5L)
   weights <- exp(s$x[, "x1"]/2)
   cluster <- rep(1:2, each = 40L)
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster, method = "BFGS", print.level = 0L)
-  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster, method = "BFGS", print.level = 0L)
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster, method = "BFGS")
+  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster, method = "BFGS")
   expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   # With two clusters the covariance is singular; rounding must not change
   # the orientation of its square root.

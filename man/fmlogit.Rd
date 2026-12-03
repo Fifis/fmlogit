@@ -14,7 +14,7 @@ fmlogit(
   cluster = NULL,
   X = NULL,
   reltol = 1e-08,
-  print.level = 1L,
+  print.level = 0L,
   se = NULL,
   boot = FALSE,
   R = 1000,
@@ -271,7 +271,7 @@ their original timing when reused.
 sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
 
 # Dirichlet shares: default BHHH optimiser and equal weights
-fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+fit <- fmlogit(sim$y.dirichlet, sim$x)
 summary(fit)
 
 # Compare the true and estimated coefficients
@@ -280,7 +280,7 @@ cbind(true = sim$beta, est = fit$coefficient)
 # Multinomial shares: BFGS optimiser and unequal observation weights
 weights <- runif(nrow(sim$x), 1, 5)
 fit.w <- fmlogit(sim$y.multinom, sim$x, weights = weights,
-                 method = "BFGS", reltol = 1e-10, print.level = 0)
+                 method = "BFGS", reltol = 1e-10)
 summary(fit.w)
 
 # Clustered data: repeat each simulated observation three times
@@ -290,8 +290,8 @@ x <- sim$x[cluster, ]
 w <- weights[cluster]
 
 # Weighted estimation with HC1 and CR1 standard errors
-fit.hc <- fmlogit(y, x, weights = w, se = "HC1", print.level = 0)
-fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1", print.level = 0)
+fit.hc <- fmlogit(y, x, weights = w, se = "HC1")
+fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1")
 
 # Compare standard errors
 se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
@@ -299,7 +299,7 @@ se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
 round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 
 # Save one bootstrap for use by both coefficient and effects summaries
-fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49, print.level = 0)
+fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49)
 summary(fit.b, se = "boot")
 ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
 summary(ame, se = "HC1")
@@ -307,7 +307,7 @@ summary(ame, se = "HC1")
 # Parallel bootstrap, including on Windows
 \dontrun{
 fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
-                 parallel = "snow", ncpus = 2, progress = TRUE, print.level = 0)
+                 parallel = "snow", ncpus = 2, progress = TRUE)
 }
 }
 \references{

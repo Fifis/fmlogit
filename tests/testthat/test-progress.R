@@ -5,7 +5,7 @@ progressFit <- function(object = NULL, ...) {
                    weights = exp(s$x[, "x1"]/3), cluster = rep(1:10, each = 6L))
   }
   fmlogit(object$y, object$x, weights = object$weights, cluster = object$cluster,
-          method = "BFGS", print.level = 0L, ...)
+          method = "BFGS", ...)
 }
 
 test_that("Bootstrap progress preserves coefficients, resampling, and seeded RNG", {

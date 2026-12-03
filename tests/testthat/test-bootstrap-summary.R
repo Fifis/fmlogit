@@ -1,7 +1,7 @@
 bootstrapSummaryFit <- function() {
   s <- simulatedShares(N = 80L, J = 3L, K = 3L, seed = 31L)
   fmlogit(s$y.dirichlet, s$x, boot = TRUE, R = 12L, seed = 9L,
-          method = "BFGS", print.level = 0L)
+          method = "BFGS")
 }
 
 test_that("coefficient summaries use successful bootstrap means, SEs and percentiles", {

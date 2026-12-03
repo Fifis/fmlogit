@@ -1,7 +1,7 @@
 
 test_that("Margins plots preserve effects, grouping and graphics settings", {
   s <- simulatedShares(N = 100L)
-  fit <- fmlogit(s$y.multinom, s$x, print.level = 0L)
+  fit <- fmlogit(s$y.multinom, s$x)
   varlist <- c("x2", "x1")
   object <- effects.fmlogit(fit, effect = "marginal", marg.type = "aveacr", varlist = varlist)
 
@@ -33,7 +33,7 @@ test_that("Margins plots preserve effects, grouping and graphics settings", {
 
 test_that("WTP plots agree with individual effects and inference at grid points", {
   s <- simulatedShares(N = 100L)
-  object <- fmlogit(s$y.multinom, s$x, print.level = 0L)
+  object <- fmlogit(s$y.multinom, s$x)
   N <- nrow(object$x)
   varlist <- c("x2", "x1")
   wtp.vec <- c(0, 50, 100)

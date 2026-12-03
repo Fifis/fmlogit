@@ -23,7 +23,7 @@ test_that("Binary aggregate SEs agree with the single independent share effect",
   set.seed(12)
   x <- data.frame(income = seq(-1, 1, length.out = 80L))
   share <- rbinom(nrow(x), 20L, plogis(0.2 + 0.5*x$income))/20
-  fit <- fmlogit(cbind(base = 1 - share, other = share), x, print.level = 0L)
+  fit <- fmlogit(cbind(base = 1 - share, other = share), x)
   margins <- effects(fit, varlist = "income", marg.type = "aveacr", se = TRUE, R = 50L)
   result <- wtp(margins, c(5, 25))$wtp
 

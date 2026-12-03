@@ -2,7 +2,7 @@ summaryModel <- function() {
   x <- data.frame(income = seq(-1, 1, length.out = 40), urban = rep(0:1, 20))
   y <- cbind(base = 0.3 + 0.05*x$income - 0.02*x$urban)
   y <- cbind(y, other = 1 - y[, "base"])
-  fmlogit(y, x, print.level = 0L)
+  fmlogit(y, x)
 }
 
 test_that("Summaries preserve baseline conventions and requested covariate order", {
@@ -10,6 +10,8 @@ test_that("Summaries preserve baseline conventions and requested covariate order
   table <- summary(fit, add.info = FALSE)$estimates
   expect_identical(rownames(table), colnames(fit$x))
   expect_identical(colnames(table), colnames(fit$y)[-1L])
+
+  table.tall <- summary(fit, sepline = TRUE)
 
   varlist <- c("urban", "income")
   table <- summary(fit, varlist = varlist, add.info = FALSE)$estimates
@@ -46,7 +48,7 @@ test_that("Rounding p-values cannot give a non-significant estimate a star", {
 test_that("unnamed inputs acquire names throughout the fitted model", {
   x <- matrix(seq(-1, 1, length.out = 40), ncol = 1L)
   y <- cbind(0.3 + 0.05*x[, 1L], 0.7 - 0.05*x[, 1L])
-  fit <- fmlogit(y, x, print.level = 0L)
+  fit <- fmlogit(y, x)
   expect_identical(colnames(fit$y), c("y1", "y2"))
   expect_identical(colnames(fit$x), c("(Intercept)", "x1"))
   expect_identical(dimnames(fit$coefficient), list(colnames(fit$y), colnames(fit$x)))
@@ -100,7 +102,7 @@ test_that("model summaries retain numeric precision and print selected inference
 
 test_that("AIC extraction agrees with summaries and compares fitted models", {
   fit <- summaryModel()
-  null <- fmlogit(fit$y, fit$x[, 1L, drop = FALSE], print.level = 0L)
+  null <- fmlogit(fit$y, fit$x[, 1L, drop = FALSE])
   expect_equal(AIC(fit), summary(fit)$aic)
   expect_equal(AIC(fit, k = log(nrow(fit$y))),
                -2*fit$likelihood + log(nrow(fit$y))*length(fit$raw.estimates))
@@ -142,7 +144,7 @@ test_that("effect summaries identify analytical, simulated and bootstrap inferen
   expect_output(print(kr), "12 draws; CR0 coefficient covariance; 10 clusters", fixed = TRUE)
 
   boot <- fmlogit(fit$y, fit$x, cluster = cluster, boot = TRUE, R = 7L,
-                  method = "BFGS", print.level = 0L)
+                  method = "BFGS")
   margins <- effects(boot, se = "boot")
   expect_output(print(margins), "7 successful refits; 10 clusters", fixed = TRUE)
   aggregate <- wtp(margins, c(0, 100))
@@ -156,7 +158,7 @@ test_that("discrete summaries show the original endpoints and supplied values", 
   outlier <- fit$x[1L, , drop = FALSE]
   outlier[, "income"] <- 100
   fit <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
-                  weights = c(rep(1, 40), 0), print.level = 0L)
+                  weights = c(rep(1, 40), 0))
   margins <- effects(fit, effect = "discrete", at = c(0.2, 0), se = "HC0")
   tab <- summary(margins, varlist = c("urban", "income"))
   expect_equal(tab$contrasts, cbind(From = c(urban = 0, income = -1), To = c(1, 1)))

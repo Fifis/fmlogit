@@ -58,7 +58,7 @@
 #' beta0.w <- initEst(y, x, weights = weights)
 #'
 #' # Estimate the joint model using the supplied starting values
-#' fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w, print.level = 0)
+#' fit <- fmlogit(y, x, weights = weights, beta0 = beta0.w)
 #' summary(fit)
 initEst <- function(y, x, weights = NULL) {
   y <- as.matrix(y)
@@ -358,7 +358,7 @@ initEst <- function(y, x, weights = NULL) {
 #' sim <- simulatedShares(N = 100, J = 3, K = 3, seed = 123)
 #'
 #' # Dirichlet shares: default BHHH optimiser and equal weights
-#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x)
 #' summary(fit)
 #'
 #' # Compare the true and estimated coefficients
@@ -367,7 +367,7 @@ initEst <- function(y, x, weights = NULL) {
 #' # Multinomial shares: BFGS optimiser and unequal observation weights
 #' weights <- runif(nrow(sim$x), 1, 5)
 #' fit.w <- fmlogit(sim$y.multinom, sim$x, weights = weights,
-#'                  method = "BFGS", reltol = 1e-10, print.level = 0)
+#'                  method = "BFGS", reltol = 1e-10)
 #' summary(fit.w)
 #'
 #' # Clustered data: repeat each simulated observation three times
@@ -377,8 +377,8 @@ initEst <- function(y, x, weights = NULL) {
 #' w <- weights[cluster]
 #'
 #' # Weighted estimation with HC1 and CR1 standard errors
-#' fit.hc <- fmlogit(y, x, weights = w, se = "HC1", print.level = 0)
-#' fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1", print.level = 0)
+#' fit.hc <- fmlogit(y, x, weights = w, se = "HC1")
+#' fit.cr <- fmlogit(y, x, weights = w, cluster = cluster, se = "CR1")
 #'
 #' # Compare standard errors
 #' se <- cbind(HC1 = sqrt(diag(vcov(fit.hc))),
@@ -386,7 +386,7 @@ initEst <- function(y, x, weights = NULL) {
 #' round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 #'
 #' # Save one bootstrap for use by both coefficient and effects summaries
-#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49, print.level = 0)
+#' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49)
 #' summary(fit.b, se = "boot")
 #' ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
 #' summary(ame, se = "HC1")
@@ -394,11 +394,12 @@ initEst <- function(y, x, weights = NULL) {
 #' # Parallel bootstrap, including on Windows
 #' \dontrun{
 #' fit.b <- fmlogit(sim$y.dirichlet, sim$x, boot = TRUE, R = 49,
-#'                  parallel = "snow", ncpus = 2, progress = TRUE, print.level = 0)
+#'                  parallel = "snow", ncpus = 2, progress = TRUE)
 #' }
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
-                    reltol = 1e-8, print.level = 1L, se = NULL, boot = FALSE,
+                    reltol = 1e-8, print.level = 0L,
+                    se = NULL, boot = FALSE,
                     R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
                     ncpus = getOption("boot.ncpus", 1L), cl = NULL,
                     progress = interactive(), ...) {
@@ -581,7 +582,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 #' @export
 #' @examples
 #' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x)
 #'
 #' # Full joint coefficient covariance matrix
 #' V <- vcov(fit)
@@ -613,8 +614,8 @@ vcov.fmlogit <- function(object, ...) {
 #' @examples
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
 #' y <- cbind(base = 0.3 + 0.05*x$income, other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x, print.level = 0)
-#' null <- fmlogit(y, matrix(1, nrow(y), 1), print.level = 0)
+#' fit <- fmlogit(y, x)
+#' null <- fmlogit(y, matrix(1, nrow(y), 1))
 #' AIC(fit)
 #' AIC(null, fit)
 AIC.fmlogit <- function(object, ..., k = 2) {

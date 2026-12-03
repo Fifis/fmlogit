@@ -178,7 +178,7 @@ x <- data.frame(information = seq(0, 1, length.out = 40))
 y <- cbind(A = 0.2 + 0.05*x$information,
            B = 0.3 + 0.05*x$information,
            C = 0.5 - 0.10*x$information)
-fit <- fmlogit(y, x, print.level = 0)
+fit <- fmlogit(y, x)
 set.seed(1)
 margins <- stats::effects(fit, marg.type = "aveacr", se = TRUE, R = 200)
 wtp.values <- c(A = 100, B = 200, C = 300)
@@ -210,7 +210,7 @@ curves <- graphics::plot(fit, wtp.vec = wtp.values, varlist = "information",
                          xlab = "Information index",
                          ylab = "Marginal effect on annual WTP (GBP)")
 sim <- simulatedShares(N = 100, J = 3, K = 3)
-fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+fit <- fmlogit(sim$y.dirichlet, sim$x)
 values <- c(100, 200, 300)
 
 # Effect on the expected value at the mean covariate profile

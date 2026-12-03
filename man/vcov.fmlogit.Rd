@@ -20,7 +20,7 @@ Extract the full joint covariance matrix of an fmlogit fit
 }
 \examples{
 sim <- simulatedShares(N = 100, J = 3, K = 3)
-fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+fit <- fmlogit(sim$y.dirichlet, sim$x)
 
 # Full joint coefficient covariance matrix
 V <- vcov(fit)

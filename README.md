@@ -160,7 +160,7 @@ and covariate, with the selected standard errors, z statistics, two-sided
 normal p-values, and significance symbols. The fixed baseline is not tested.
 
 ```r
-fit <- fmlogit(y, x, weights = weights, print.level = 0)
+fit <- fmlogit(y, x, weights = weights)
 fit
 ```
 
@@ -267,7 +267,7 @@ Compare heteroskedasticity-robust HC1 standard errors with cluster-robust
 CR1 standard errors for the simulated clusters.
 
 ```r
-fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster, print.level = 0)
+fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster)
 summary(fit.cluster)
 ```
 
@@ -780,7 +780,7 @@ unchanged; `se = "boot"` both saves and selects bootstrap inference.
 # In real applications, R = 1000 is recommended
 # The following example takes ~10 seconds to run
 fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster,
-                   boot = TRUE, R = 10, seed = 123, print.level = 0)
+                   boot = TRUE, R = 10, seed = 123)
 summary(fit.boot, se = "boot")
 ```
 
@@ -905,7 +905,7 @@ example, use two processes and display percentage progress as follows:
 
 ```r
 fit.boot2 <- fmlogit(y, x, weights = weights, cluster = cluster,
-                    boot = TRUE, R = 96, seed = 123, print.level = 0,
+                    boot = TRUE, R = 96, seed = 123,
                     parallel = "snow", ncpus = 4, progress = TRUE)
 ```
 

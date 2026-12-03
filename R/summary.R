@@ -195,7 +195,7 @@
 #' x <- data.frame(income = seq(-1, 1, length.out = 30))
 #' y <- cbind(base = 0.3 + 0.05*x$income,
 #'            other = 0.7 - 0.05*x$income)
-#' fit <- fmlogit(y, x, print.level = 0)
+#' fit <- fmlogit(y, x)
 #' summary(fit)
 #' margins <- effects.fmlogit(fit)
 #' summary(margins, list = FALSE)
@@ -205,7 +205,7 @@
 #' @exportS3Method
 #' @examples
 #' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x)
 #'
 #' # Structured coefficient summary and numeric results
 #' summary(fit)

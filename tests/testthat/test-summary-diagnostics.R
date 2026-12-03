@@ -6,7 +6,7 @@ diagnosticModel <- function(binary = FALSE, weights = NULL) {
   y <- cbind(base = base, other = other, third = 1 - base - other)
   y[1:4, ] <- rbind(c(1, 0, 0), c(0, 0.4, 0.6), c(0, 1, 0), c(0, 0, 1))
   if (binary) y <- cbind(base = y[, "base"], other = 1 - y[, "base"])
-  fmlogit(y, x, weights = weights, method = "NR", print.level = 0L)
+  fmlogit(y, x, weights = weights, method = "NR")
 }
 
 test_that("multinomial diagnostics follow weighted compositional definitions", {
@@ -89,7 +89,7 @@ test_that("omnibus Wald inference uses the selected nonsingular covariance", {
   expect_equal(unavailable$parameter, 4L)
 
   null <- fmlogit(fit$y, data.frame(constant = rep(1, nrow(fit$y))),
-                  method = "NR", print.level = 0L)
+                  method = "NR")
   expect_equal(modelFitStatistics(null)$wald,
                list(statistic = NA_real_, parameter = 0L, p.value = NA_real_))
 })

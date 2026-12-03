@@ -193,13 +193,13 @@ seconds on one line to two decimal places.
 x <- data.frame(income = seq(-1, 1, length.out = 30))
 y <- cbind(base = 0.3 + 0.05*x$income,
            other = 0.7 - 0.05*x$income)
-fit <- fmlogit(y, x, print.level = 0)
+fit <- fmlogit(y, x)
 effects.fmlogit(fit)
 effects.fmlogit(fit, effect = "discrete", varlist = "income")
 
 sim <- simulatedShares(N = 100, J = 3, K = 3)
 weights <- runif(nrow(sim$x), 1, 5)
-fit <- fmlogit(sim$y.dirichlet, sim$x, weights = weights, print.level = 0)
+fit <- fmlogit(sim$y.dirichlet, sim$x, weights = weights)
 
 # Marginal effects at the weighted mean of the covariates
 effects.fmlogit(fit)

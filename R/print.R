@@ -29,7 +29,7 @@ modelFormula <- function(y, x) {
 #' @export
 #' @examples
 #' sim <- simulatedShares(N = 100, J = 3, K = 3)
-#' fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+#' fit <- fmlogit(sim$y.dirichlet, sim$x)
 #' fit
 #' margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC1")
 #' margins

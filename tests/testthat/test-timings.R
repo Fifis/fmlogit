@@ -1,6 +1,6 @@
 timingModel <- function(...) {
   s <- simulatedShares(N = 40L, J = 3L, K = 3L, seed = 31L)
-  fmlogit(s$y.dirichlet, s$x, method = "BFGS", print.level = 0L, ...)
+  fmlogit(s$y.dirichlet, s$x, method = "BFGS", ...)
 }
 
 test_that("Optimisation timings are numeric seconds and survive summaries", {

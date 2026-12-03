@@ -129,7 +129,7 @@ update related factor indicators, powers, or interactions. See
 x <- data.frame(income = seq(-1, 1, length.out = 40), urban = rep(0:1, 20))
 base <- 0.3 + 0.05*x$income - 0.02*x$urban
 y <- cbind(base = base, other = 1 - base)
-fit <- fmlogit(y, x, print.level = 0)
+fit <- fmlogit(y, x)
 margins <- effects.fmlogit(fit, marg.type = "aveacr")
 plot(margins, x.data = fit$x, against.x = "income", group.x = "urban")
 curves <- plot(fit, wtp.vec = c(100, 200), varlist = "income",
@@ -139,7 +139,7 @@ observed <- plot(margins, plot.show = FALSE)
 head(observed$effects)
 
 sim <- simulatedShares(N = 100, J = 3, K = 3)
-fit <- fmlogit(sim$y.dirichlet, sim$x, print.level = 0)
+fit <- fmlogit(sim$y.dirichlet, sim$x)
 ame <- effects.fmlogit(fit, marg.type = "aveacr")
 
 # Individual marginal effects of x1

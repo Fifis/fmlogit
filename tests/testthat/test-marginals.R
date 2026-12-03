@@ -17,7 +17,7 @@ simulatedMargins <- function(N = 300L, J = 3L, seed = 1L) {
     as.numeric(rmultinom(1L, size = 25L, prob = p[i, ]))/25
   }, numeric(J)))
   colnames(y) <- colnames(p)
-  fmlogit(y, x, se = "HC0", method = "BHHH", print.level = 0L)
+  fmlogit(y, x, se = "HC0", method = "BHHH")
 }
 
 test_that("Marginal effects equal numerical derivatives of predicted shares", {

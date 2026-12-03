@@ -2,13 +2,12 @@ inferenceFit <- function(...) {
   s <- simulatedShares(N = 90L, J = 3L, K = 3L, seed = 12L)
   weights <- exp(s$x[, "x1"]/3)
   weights[1:2] <- 0
-  fmlogit(s$y.dirichlet, s$x, weights = weights, method = "BFGS",
-          print.level = 0L, ...)
+  fmlogit(s$y.dirichlet, s$x, weights = weights, method = "BFGS", ...)
 }
 
 test_that("Intercept-only summaries retain the coefficient label", {
   s <- simulatedShares(N = 80, J = 3, K = 1)
-  fit <- fmlogit(s$y.dirichlet, s$x, print.level = 0)
+  fit <- fmlogit(s$y.dirichlet, s$x)
   expect_identical(rownames(fit$estimates[[1L]]), "(Intercept)")
   expect_s3_class(summary(fit), "summary.fmlogit")
 })
@@ -47,7 +46,7 @@ test_that("Analytical inference survives zero replication counts and zero-weight
   outlier[, "x1"] <- 100
   augmented <- fmlogit(rbind(fit$y, fit$y[1L, ]), rbind(fit$x, outlier),
                        weights = c(fit$weights, 0), beta0 = fit$raw.estimates,
-                       method = "BFGS", print.level = 0L)
+                       method = "BFGS")
   for (effect in c("marginal", "discrete")) {
     result <- effects(fit, effect = effect, se = TRUE, R = 0L)
     comparison <- effects(augmented, effect = effect, se = TRUE, R = 0L)
@@ -93,7 +92,7 @@ test_that("Saved cluster bootstrap draws replay coefficients and fixed-design ef
   old.seed <- .Random.seed
   fit <- fmlogit(plain$y, plain$x, weights = plain$weights,
                  cluster = rep(1:15, each = 6L), se = "HC0", boot = TRUE,
-                 R = 16L, seed = 19L, method = "BFGS", print.level = 0L)
+                 R = 16L, seed = 19L, method = "BFGS")
   expect_identical(.Random.seed, old.seed)
   expect_identical(fit$se.method, "HC0")
   saved <- fit$bootstrap
@@ -112,7 +111,7 @@ test_that("Saved cluster bootstrap draws replay coefficients and fixed-design ef
   r <- which(saved$success)[1L]
   indices <- unlist(saved$units[boot::boot.array(saved$result, indices = TRUE)[r, ]])
   replay <- fmlogit(fit$y[indices, ], fit$x[indices, ], weights = fit$weights[indices],
-                    beta0 = fit$raw.estimates, method = "BFGS", print.level = 0L)
+                    beta0 = fit$raw.estimates, method = "BFGS")
   expect_equal(as.numeric(saved$estimates[1L, ]), as.numeric(replay$raw.estimates), tolerance = 1e-5)
   for (effect in c("marginal", "discrete")) {
     marg.type <- if (effect == "marginal") "atmean" else "aveacr"
@@ -133,7 +132,7 @@ test_that("Bootstrap failures retain a fixed coefficient dimension and use succe
   other <- 0.3 + 0.15*x$rare + seq_len(nrow(x))/100
   expect_warning(fit <- fmlogit(cbind(base = 1-other, other = other), x,
                                 se = "boot", R = 20L, seed = 14L,
-                                method = "BFGS", print.level = 0L), "bootstrap refits failed")
+                                method = "BFGS"), "bootstrap refits failed")
   saved <- fit$bootstrap
   expect_true(any(saved$success))
   expect_true(any(!saved$success))

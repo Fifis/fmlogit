@@ -2,8 +2,7 @@ correctionFit <- function(...) {
   s <- simulatedShares(N = 60L, J = 3L, K = 3L, seed = 13L)
   weights <- seq_len(nrow(s$x))
   weights[1:2] <- 0
-  fmlogit(s$y.dirichlet, s$x, weights = weights, method = "BFGS",
-          print.level = 0L, ...)
+  fmlogit(s$y.dirichlet, s$x, weights = weights, method = "BFGS", ...)
 }
 
 test_that("HC1 and CR1 scale the full joint covariance by their stated factors", {
@@ -95,7 +94,7 @@ test_that("KR0 and KR1 use the corresponding analytical coefficient covariance",
 test_that("Corrected covariance requires more observations than free parameters", {
   x <- data.frame(z = c(-1, 0, 1, 2), dummy = c(0, 1, 0, 1))
   p <- exp(cbind(base = 0, second = 0.2 + 0.1*x$z, third = -0.3 + 0.2*x$dummy))
-  fit <- fmlogit(p/rowSums(p), x, se = "HC0", method = "NR", print.level = 0L)
+  fit <- fmlogit(p/rowSums(p), x, se = "HC0", method = "NR")
   expect_true(all(is.finite(vcov(fit))))
   expect_error(summary(fit, se = "HC1"), "observations|parameters|N")
   expect_error(summary(fit, se = "CR1", cluster = c(1, 1, 2, 2)), "observations|parameters|N")

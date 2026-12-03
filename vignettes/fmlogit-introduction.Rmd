@@ -389,7 +389,7 @@ standard errors; `se = "boot"` both saves and selects bootstrap inference.
 
 ```r
 fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster,
-                   boot = TRUE, R = 999, seed = 123, print.level = 0)
+                   boot = TRUE, R = 999, seed = 123)
 summary(fit.boot, se = "boot")
 ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr", se = "boot")
 summary(ame.boot)
