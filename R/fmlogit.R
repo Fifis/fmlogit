@@ -140,7 +140,9 @@ pairwiseStart <- function(y, x, weights) {
 #' computed using the full joint sandwich covariance matrix. Observations
 #' contribute separate scores by default; `cluster` groups their contributions.
 #'
-#' @param y Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`.
+#' @param y Numeric `N`-by-`J` matrix or data frame of observed shares, `J >= 2`,
+#'   or a formula such as `cbind(share_a, share_b, share_c) ~ income + urban`.
+#'   The response in a formula can also be the name of a share matrix.
 #'   The first column is automatically treated as the baseline.
 #'   Values must lie in \[0, 1\]. Each row must sum to one.
 #'   Departures above `1e-6` give a warning.
@@ -151,6 +153,11 @@ pairwiseStart <- function(y, x, weights) {
 #'   automatically as the first column. Any supplied constant columns are
 #'   removed before creating the design matrix. No variable selection is made.
 #'   Unnamed regressor columns are labelled `x1`, `x2`, and so on.
+#'   Omit `x` when supplying a formula.
+#' @param data Base data frame or matrix for a formula. Convert subclasses
+#'   such as tibbles and data.tables with `as.data.frame()` first. If omitted,
+#'   the variables are looked up in the formula's environment.
+#'   The formula must include an intercept. Offsets are unsupported.
 #' @param weights Optional non-negative observation weights, length `N`. The
 #'   default is equal weights. These relative weights multiply the individual
 #'   quasi-log-likelihood contributions; rescaling them leaves estimates and
@@ -337,6 +344,7 @@ pairwiseStart <- function(y, x, weights) {
 #'   `call` retains the actual function call, while `formula.text` describes
 #'   the processed design used in the printed pseudo formula. `optimiser`
 #'   records the method, iteration count, convergence code, and message.
+#'   A formula fit also retains its `terms`.
 #'   `timings` contains elapsed seconds for `optimisation` and, when computed,
 #'   `bootstrap`.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
@@ -362,8 +370,9 @@ pairwiseStart <- function(y, x, weights) {
 #' @examples
 #' sim <- simulatedShares(N = 40, J = 3, K = 3, seed = 1)
 #'
-#' # Dirichlet shares: default BHHH optimiser and equal weights
-#' fit <- fmlogit(sim$y.dirichlet, sim$x)
+#' # Dirichlet shares with a matrix response in the formula
+#' d <- data.frame(sim$y.dirichlet, sim$x[, -1L, drop = FALSE])
+#' fit <- fmlogit(cbind(share1, share2, share3) ~ x1 + x2, data = d)
 #' summary(fit)
 #'
 #' # Compare the true and estimated coefficients
@@ -406,7 +415,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
                     se = NULL, boot = FALSE,
                     R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
                     ncpus = getOption("boot.ncpus", 1L), cl = NULL,
-                    progress = interactive(), ...) {
+                    progress = interactive(), ..., data = NULL) {
   call <- match.call()
   if (!is.logical(boot) || length(boot) != 1L || is.na(boot)) stop("'boot' must be TRUE or FALSE.")
   if (!is.logical(progress) || length(progress) != 1L || is.na(progress)) {
@@ -417,12 +426,32 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
   if (se %in% c("CR0", "CR1") && is.null(cluster)) {
     stop("CR0 and CR1 require cluster identifiers.")
   }
-  if (!missing(X)) {
-    if (!missing(x)) stop("Supply only one of 'x' and the deprecated 'X' argument.")
-    warning("'X' is deprecated; use 'x' instead.")
-    x <- X
+  terms <- NULL
+  if (inherits(y, "formula")) {
+    if (!missing(x) || !missing(X)) stop("Supply formula data through 'data'.")
+    if (length(y) != 3L) stop("The formula must have a share matrix on its left-hand side.")
+    if (is.matrix(data) && all(class(data) %in% c("matrix", "array"))) {
+      data <- as.data.frame(data, optional = TRUE, stringsAsFactors = FALSE)
+    } else if (!is.null(data) && !identical(class(data), "data.frame")) {
+      stop("'data' must be a base data.frame or matrix. Use as.data.frame() to convert '",
+           paste(class(data), collapse = "/"), "' first.")
+    }
+    # Keep all rows until shares, regressors, weights and clusters can be aligned.
+    frame <- stats::model.frame(y, data = data, na.action = stats::na.pass)
+    terms <- attr(frame, "terms")
+    if (attr(terms, "intercept") != 1L) stop("The formula must include an intercept.")
+    if (length(attr(terms, "offset"))) stop("Offsets are not supported in the formula.")
+    y <- stats::model.response(frame)
+    x <- frame[-1L]
+  } else {
+    if (!is.null(data)) stop("'data' is only used with a formula.")
+    if (!missing(X)) {
+      if (!missing(x)) stop("Supply only one of 'x' and the deprecated 'X' argument.")
+      warning("'X' is deprecated; use 'x' instead.")
+      x <- X
+    }
+    if (missing(x)) stop("'x' must be supplied.")
   }
-  if (missing(x)) stop("'x' must be supplied.")
   y <- as.matrix(y)
   if (!is.numeric(y) || ncol(y) < 2L || nrow(y) < 1L) {
     stop("'y' must have at least two numeric share columns and one row.")
@@ -451,7 +480,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     stop("'cluster' must be a vector with one cluster identifier per row of 'y'.")
   }
 
-  keep.rows <- stats::complete.cases(y, x.data)
+  keep.rows <- if (ncol(x.data)) stats::complete.cases(y, x.data) else stats::complete.cases(y)
   if (!is.null(cluster)) keep.rows <- keep.rows & !is.na(cluster)
   row.no <- which(keep.rows)
   if (!length(row.no)) stop("No complete observations remain.")
@@ -472,7 +501,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
 
   # Construct a single design matrix for starting values and estimation.
   # The intercept occupies the first column.
-  if (ncol(x.data) > 0L) {
+  if (is.null(terms) && ncol(x.data) > 0L) {
     good.type <- vapply(x.data, function(v) {
       is.numeric(v) || is.factor(v) || is.character(v) || is.logical(v)
     }, logical(1))
@@ -486,7 +515,9 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     is.constant <- vapply(x.data, function(v) length(unique(v)) <= 1L, logical(1))
     x.data <- x.data[, !is.constant, drop = FALSE]
   }
-  x <- if (ncol(x.data) > 0L) {
+  x <- if (!is.null(terms)) {
+    stats::model.matrix(terms, data = droplevels(frame[keep.rows, , drop = FALSE]))
+  } else if (ncol(x.data) > 0L) {
     stats::model.matrix(~ ., data = x.data)
   } else {
     matrix(1, nrow = nrow(y), ncol = 1L, dimnames = list(NULL, "(Intercept)"))
@@ -578,6 +609,7 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     fitted.values = p,
     fit.control = list(method = method, iterlim = iterlim, reltol = reltol, arguments = list(...))
   ), class = "fmlogit")
+  if (!is.null(terms)) object$terms <- terms
   if (boot || se == "boot") {
     object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl, progress = progress)
   }

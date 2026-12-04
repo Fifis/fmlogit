@@ -149,6 +149,10 @@ The cluster-robust covariance estimator accounts for their dependence.
 ## Estimation
 
 Fit the model using the default optimiser and the simulated observation weights.
+Put the share columns on the left of the formula with `cbind()` and the
+covariates on the right. The first share, `home`, is the baseline.
+Supply a base data frame or matrix as `data`. For tibbles and data.tables,
+use `as.data.frame()` first.
 The examples use the defaults: HC1 without clusters and CR1 with clusters.
 All examples below use the same simulated data unless stated otherwise.
 Printing `fit` shows a `Call` pseudo formula for the processed design,
@@ -160,8 +164,12 @@ and covariate, with the selected standard errors, z statistics, two-sided
 normal p-values, and significance symbols. The fixed baseline is not tested.
 
 ```r
-fit <- fmlogit(y, x, weights = weights)
+d <- data.frame(y, x)
+fit0 <- fmlogit(y, x, weights = weights)
+fit <- fmlogit(cbind(home, travel, other) ~ income + urban,
+               data = d, weights = weights)
 fit
+identical(fit0, fit)
 ```
 
 ```
@@ -459,6 +467,87 @@ same R analysis. Standard methods such as `coef()`, `vcov()`, `confint()`,
 `fitted()`, and `predict()` provide access to the results.
 Plots use base R graphics and can return their underlying data for further
 analysis.
+
+Use `at` to set the evaluation profiles and `by` to compute separate averages
+for each group. Here we evaluate the marginal effect of income at two income
+levels within each urbanisation group. Each group uses its own normalised
+observation weights.
+
+```r
+income.profiles <- data.frame(income = c(2, 6), row.names = c("low", "high"))
+mfx.by <- effects.fmlogit(fit.cluster, marg.type = "aveacr", varlist = "income",
+                          at = income.profiles, by = x$urban, se = "CR1")
+summary(mfx.by)
+# vcov(mfx.by)  # Includes covariance between profiles and groups.
+```
+
+```
+Marginal effects on expected shares are averaged within each group using the model weights. The supplied values are
+set for every row.
+Standard errors: delta method (CR1; 20 clusters)
+
+              Term Outcome Estimate Std. Error z value Pr(>|z|)
+  income @ low / 0    home   0.0209    0.01510    1.39    0.166
+  income @ low / 0  travel  -0.1770    0.01190  -14.80  < 2e-16
+  income @ low / 0   other   0.1560    0.01760    8.87  < 2e-16
+ income @ high / 0    home  -0.0556    0.00891   -6.24 4.44e-10
+ income @ high / 0  travel  -0.0172    0.00267   -6.47 1.01e-10
+ income @ high / 0   other   0.0728    0.00999    7.29 3.07e-13
+  income @ low / 2    home   0.0881    0.01170    7.53 5.27e-14
+  income @ low / 2  travel  -0.1550    0.01240  -12.40  < 2e-16
+  income @ low / 2   other   0.0665    0.01590    4.18 2.89e-05
+ income @ high / 2    home  -0.0792    0.01860   -4.26 2.01e-05
+ income @ high / 2  travel  -0.0561    0.00759   -7.39 1.48e-13
+ income @ high / 2   other   0.1350    0.02270    5.95 2.67e-09
+  income @ low / 1    home   0.0703    0.00837    8.40  < 2e-16
+  income @ low / 1  travel  -0.1590    0.01330  -11.90  < 2e-16
+  income @ low / 1   other   0.0889    0.01070    8.28  < 2e-16
+ income @ high / 1    home  -0.0658    0.01170   -5.63 1.78e-08
+ income @ high / 1  travel  -0.0573    0.01170   -4.90 9.74e-07
+ income @ high / 1   other   0.1230    0.01370    8.99  < 2e-16
+```
+
+With `marginaleffects` (version 1.0.0 or later), use a counterfactual grid that
+repeats the retained observations at each income level. The group labels
+and observation weights travel with the rows.
+
+```r
+grid.data <- as.data.frame(fit.cluster$x[, -1L, drop = FALSE])
+grid.data$urban <- x$urban[fit.cluster$row.no]
+grid.data$obs.weight <- weights(fit.cluster)
+income.grid <- marginaleffects::datagrid(
+  newdata = grid.data, income = income.profiles$income, grid_type = "counterfactual"
+)
+withMarginaleffects(fit.cluster, marginaleffects::avg_slopes,
+                    newdata = income.grid, variables = "income",
+                    by = c("income", "urban"), wts = "obs.weight")
+```
+
+```
+  Group income urban Estimate Std. Error      z Pr(>|z|)     S    2.5 %  97.5 %
+ home        2     0   0.0209    0.01506   1.39    0.166   2.6 -0.00863  0.0504
+ other       2     0   0.1561    0.01759   8.87   <0.001  60.2  0.12157  0.1905
+ travel      2     0  -0.1769    0.01195 -14.81   <0.001 162.4 -0.20035 -0.1535
+ home        2     1   0.0703    0.00837   8.40   <0.001  54.3  0.05392  0.0867
+ other       2     1   0.0889    0.01074   8.28   <0.001  52.9  0.06788  0.1100
+ travel      2     1  -0.1592    0.01335 -11.93   <0.001 106.6 -0.18541 -0.1331
+ home        2     2   0.0881    0.01170   7.53   <0.001  44.1  0.06514  0.1110
+ other       2     2   0.0665    0.01591   4.18   <0.001  15.1  0.03536  0.0977
+ travel      2     2  -0.1546    0.01244 -12.43   <0.001 115.4 -0.17900 -0.1302
+ home        6     0  -0.0556    0.00891  -6.24   <0.001  31.1 -0.07305 -0.0381
+ other       6     0   0.0728    0.00999   7.29   <0.001  41.6  0.05325  0.0924
+ travel      6     0  -0.0172    0.00267  -6.47   <0.001  33.2 -0.02247 -0.0120
+ home        6     1  -0.0658    0.01169  -5.63   <0.001  25.7 -0.08874 -0.0429
+ other       6     1   0.1231    0.01370   8.99   <0.001  61.8  0.09629  0.1500
+ travel      6     1  -0.0573    0.01170  -4.90   <0.001  20.0 -0.08025 -0.0344
+ home        6     2  -0.0792    0.01858  -4.26   <0.001  15.6 -0.11567 -0.0428
+ other       6     2   0.1354    0.02275   5.95   <0.001  28.5  0.09078  0.1800
+ travel      6     2  -0.0561    0.00759  -7.39   <0.001  42.6 -0.07100 -0.0412
+
+Term: income
+Type: response
+Comparison: dY/dX
+```
 
 ### 2. Post-estimation on the share scale
 

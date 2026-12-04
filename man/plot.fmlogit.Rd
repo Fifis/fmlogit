@@ -43,8 +43,9 @@
 \item{x}{An \code{"fmlogit.margins"} object computed with
 \code{marg.type = "aveacr"}, or an \code{"fmlogit"} fit for aggregate plots.}
 
-\item{varlist}{Covariate names to plot, in the desired order. Defaults to
-all available effects, excluding the intercept for a fitted model.}
+\item{varlist}{Covariate names or displayed effect labels, in the desired
+order. Covariate names select all their groups. Defaults to all available
+effects, excluding the intercept for a fitted model.}
 
 \item{x.data, y}{Optional design and observed-share matrices, such as
 \code{fit$x} and \code{fit$y}, aligned with the retained observations.

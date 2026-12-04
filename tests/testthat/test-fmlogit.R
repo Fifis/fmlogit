@@ -26,6 +26,8 @@ test_that("Intercept-only starting values reproduce the mean-share ratio", {
   y <- cbind(base = c(0.2, 0.3, 0.4), other = c(0.8, 0.7, 0.6))
   theta.init <- initEst(y, matrix(1, nrow = nrow(y), ncol = 1L))
   expect_equal(unname(theta.init), qlogis(mean(y[, "other"])), tolerance = 1e-8)
+  fit <- fmlogit(y ~ 1, method = "NR")
+  expect_equal(unname(coef(fit)), unname(theta.init))
 })
 
 test_that("Starting values fall back safely for unidentified outcome pairs", {
@@ -37,29 +39,44 @@ test_that("Starting values fall back safely for unidentified outcome pairs", {
   expect_true(all(is.finite(theta)))
 })
 
-test_that("Weights remain aligned when incomplete observations are removed", {
+test_that("A weighted formula fit preserves design terms and retained rows", {
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
-  y <- s$y.multinom
-  x <- s$x
-  y[3L, 2L] <- NA_real_
-  x[5L, 2L] <- NA_real_
+  d <- data.frame(s$y.multinom, income = s$x[, "x1"],
+                  urban = factor(rep(c("rural", "urban"), 15L)))
+  d$share2[3L] <- NA_real_
+  d$income[5L] <- NA_real_
   cluster <- rep(letters[1:5], each = 6L)
   cluster[7L] <- NA_character_
-  weights <- seq_len(nrow(y))/nrow(y)
-  fit <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR")
-  retained <- setdiff(seq_len(nrow(y)), c(3L, 5L, 7L))
+  weights <- seq_len(nrow(d))/nrow(d)
+  form <- cbind(share1, share2, share3) ~ income*urban
+  fit <- fmlogit(form, data = d, weights = weights, cluster = cluster, method = "NR")
+  retained <- setdiff(seq_len(nrow(d)), c(3L, 5L, 7L))
   expect_equal(fit$row.no, retained)
   expect_equal(fit$weights, weights[retained])
   expect_equal(fit$cluster, cluster[retained])
 
+  urban <- as.integer(d$urban == "urban")
+  x <- cbind(income = d$income, urbanurban = urban, "income:urbanurban" = d$income*urban)
+  reference <- fmlogit(d[retained, 1:3], x[retained, , drop = FALSE],
+                      weights = weights[retained], cluster = cluster[retained], method = "NR")
+  expect_identical(colnames(fit$x), c("(Intercept)", "income", "urbanurban", "income:urbanurban"))
+  expect_equal(unname(coef(fit)), unname(coef(reference)))
+  expect_equal(unname(vcov(fit)), unname(vcov(reference)))
+
   # Users may supply new cluster identifiers before or after dropping rows.
-  replacement <- rep(1:3, length.out = nrow(y))
+  replacement <- rep(1:3, length.out = nrow(d))
   from.original <- summary(fit, cluster = replacement)
   from.retained <- summary(fit, cluster = replacement[retained])
   expect_equal(attr(from.original, "vcov.full"), attr(from.retained, "vcov.full"))
 
   weights[retained] <- 0
-  expect_error(fmlogit(y, x, weights = weights, cluster = cluster), "retained observation weights are zero")
+  expect_error(fmlogit(form, data = d, weights = weights, cluster = cluster),
+               "retained observation weights are zero")
+
+  for (subclass in c("tbl_df", "data.table", "sf")) {
+    expect_error(fmlogit(form, data = structure(d, class = c(subclass, "data.frame"))),
+                 "as.data.frame", fixed = TRUE)
+  }
 })
 
 test_that("Invalid designs and shares are rejected", {

@@ -56,8 +56,9 @@
 or \code{"fmlogit.wtp"}.}
 
 \item{varlist}{Covariate names to select, in the desired output order.
-Defaults to all available covariates. Unrecognised names are omitted
-with a warning.}
+Defaults to all available covariates. For margins and valued effects,
+a covariate name selects it across profiles and groups, and a displayed
+label selects a single result. Unrecognised names are omitted with a warning.}
 
 \item{digits}{Number of significant digits for printing. Defaults to four
 for bootstrap inference and three otherwise. Numeric results retain their

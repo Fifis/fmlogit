@@ -23,11 +23,14 @@ fmlogit(
   ncpus = getOption("boot.ncpus", 1L),
   cl = NULL,
   progress = interactive(),
-  ...
+  ...,
+  data = NULL
 )
 }
 \arguments{
-\item{y}{Numeric \code{N}-by-\code{J} matrix or data frame of observed shares, \code{J >= 2}.
+\item{y}{Numeric \code{N}-by-\code{J} matrix or data frame of observed shares, \code{J >= 2},
+or a formula such as \code{cbind(share_a, share_b, share_c) ~ income + urban}.
+The response in a formula can also be the name of a share matrix.
 The first column is automatically treated as the baseline.
 Values must lie in [0, 1]. Each row must sum to one.
 Departures above \code{1e-6} give a warning.
@@ -38,7 +41,8 @@ Unnamed outcome columns are labelled \code{y1}, \code{y2}, and so on.}
 character columns are allowed in data frames. An intercept is added
 automatically as the first column. Any supplied constant columns are
 removed before creating the design matrix. No variable selection is made.
-Unnamed regressor columns are labelled \code{x1}, \code{x2}, and so on.}
+Unnamed regressor columns are labelled \code{x1}, \code{x2}, and so on.
+Omit \code{x} when supplying a formula.}
 
 \item{weights}{Optional non-negative observation weights, length \code{N}. The
 default is equal weights. These relative weights multiply the individual
@@ -98,6 +102,11 @@ as in \code{\link[boot:boot]{boot::boot()}}. Multicore operation is unavailable 
 \code{interactive()}. Use \code{TRUE} in scripts or \code{FALSE} to suppress the bar.}
 
 \item{...}{Additional arguments forwarded to \code{\link[maxLik:maxLik]{maxLik::maxLik()}}.}
+
+\item{data}{Base data frame or matrix for a formula. Convert subclasses
+such as tibbles and data.tables with \code{as.data.frame()} first. If omitted,
+the variables are looked up in the formula's environment.
+The formula must include an intercept. Offsets are unsupported.}
 }
 \value{
 An object of class \code{"fmlogit"}. \code{raw.estimates} contains the stacked
@@ -107,6 +116,7 @@ quasi-log-likelihood. \code{conv.code} and \code{convergence} describe optimisat
 \code{call} retains the actual function call, while \code{formula.text} describes
 the processed design used in the printed pseudo formula. \code{optimiser}
 records the method, iteration count, convergence code, and message.
+A formula fit also retains its \code{terms}.
 \code{timings} contains elapsed seconds for \code{optimisation} and, when computed,
 \code{bootstrap}.
 \code{count}, \code{y}, \code{x}, \code{weights}, and \code{row.no} describe the retained sample.
@@ -271,8 +281,9 @@ their original timing when reused.
 \examples{
 sim <- simulatedShares(N = 40, J = 3, K = 3, seed = 1)
 
-# Dirichlet shares: default BHHH optimiser and equal weights
-fit <- fmlogit(sim$y.dirichlet, sim$x)
+# Dirichlet shares with a matrix response in the formula
+d <- data.frame(sim$y.dirichlet, sim$x[, -1L, drop = FALSE])
+fit <- fmlogit(cbind(share1, share2, share3) ~ x1 + x2, data = d)
 summary(fit)
 
 # Compare the true and estimated coefficients
