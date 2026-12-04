@@ -11,25 +11,15 @@
   }
   registerS3method("coef", "fmlogit.margins", coef.fmlogit.margins, envir = stats.ns)
   registerS3method("vcov", "fmlogit.margins", vcov.fmlogit.margins, envir = stats.ns)
-  registerSandwichMethods()
-}
 
-asterisk <- function(p.value, sigcode = c(0.10, 0.05, 0.01, 0.001)) {
-  stopifnot(length(sigcode) > 0, all(diff(sigcode) < 0), !anyNA(sigcode))
-
-  n.codes <- length(sigcode)
-  code.index <- 0:n.codes
-
-  symbols <- if (n.codes <= 3) {
-    strrep("*", code.index)
-  } else if (n.codes == 4) {
-    c("", ".", strrep("*", seq_len(n.codes - 1)))
-  } else {
-    paste0(strrep("*", code.index %/% 2), ifelse(code.index %% 2 == 1, ".", ""))
+  # Use base R hooks to register methods without requiring sandwich at load time.
+  register <- function(...) {
+    ns <- asNamespace("sandwich")
+    registerS3method("estfun", "fmlogit", estfun.fmlogit, envir = ns)
+    registerS3method("bread", "fmlogit", bread.fmlogit, envir = ns)
   }
-
-  level <- n.codes - findInterval(p.value, rev(sigcode), left.open = TRUE)
-  symbols[level + 1]
+  if (isNamespaceLoaded("sandwich")) register()
+  else setHook(packageEvent("sandwich", "onLoad"), register)
 }
 
 # Validate the draw settings shared by bootstrap and Krinsky-Robb inference.

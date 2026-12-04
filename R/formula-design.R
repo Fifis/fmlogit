@@ -1,14 +1,3 @@
-# Save the row-level inputs, including variables inside transformed terms.
-formulaData <- function(terms, data, n) {
-  raw <- data.frame(row.names = seq_len(n))
-  for (variable in all.vars(stats::delete.response(terms))) {
-    value <- if (variable %in% names(data)) data[[variable]]
-      else get0(variable, envir = environment(terms), inherits = TRUE)
-    if (NROW(value) == n) raw[[variable]] <- value
-  }
-  raw
-}
-
 # A fitted model frame already contains its transformed terms. New data use
 # the saved prediction calls, levels and contrasts to obtain those same terms.
 formulaDesign <- function(object, newdata, fitting = FALSE) {

@@ -279,9 +279,10 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   }
   weights <- fitWeights(object)
   raw <- !design && !is.null(object$formula.data)
-  xnames <- if (raw) names(object$formula.data) else colnames(x)
+  data <- if (raw) object$formula.data else x
+  xnames <- colnames(data)
   ynames <- colnames(y)
-  eligible <- if (raw) formulaEffectVariables(object$formula.data, effect) else xnames
+  eligible <- if (raw) formulaEffectVariables(data, effect) else xnames
   if (is.null(varlist)) varlist <- if (raw) eligible else xnames[-1L]
   if (!is.character(varlist) || !length(varlist) ||
       anyNA(varlist) || anyDuplicated(varlist)) {
@@ -295,8 +296,179 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   }
   n.vars <- length(var.col.no)
 
-  cells <- marginEvaluations(object, weights, varlist, at, by, endpoints, effect, marg.type, raw = raw)
-  labels <- rownames(cells$evaluation)
+  # Read profiles without changing the original arguments saved for inference.
+  profile.columns <- if (raw) xnames else xnames[-1L]
+  profiles <- at
+  if (is.null(at)) {
+    profiles <- if (raw) data.frame(row.names = 1L) else matrix(numeric(), 1L, 0L)
+  } else {
+    if (is.null(dim(at))) {
+      columns <- names(at)
+      if (is.null(columns)) {
+        if (raw && (marg.type != "atmean" || length(at) != length(profile.columns))) {
+          stop("An unnamed 'at' vector must give all raw covariates when evaluating at the mean.")
+        }
+        if (!raw) {
+          if (marg.type != "atmean") {
+            stop("An unnamed 'at' vector is only supported for 'marg.type = \"atmean\"'.")
+          }
+          if (!is.numeric(at) || length(at) != length(profile.columns) || any(!is.finite(at))) {
+            stop("'at' must contain K - 1 finite numeric values, excluding the intercept.")
+          }
+        }
+        columns <- profile.columns
+      }
+      if (raw) names(profiles) <- columns
+      profiles <- if (raw) as.list(profiles) else matrix(at, nrow = 1L, dimnames = list(NULL, columns))
+    }
+    profiles <- if (raw) as.data.frame(profiles, optional = TRUE, stringsAsFactors = FALSE)
+                else as.matrix(profiles)
+    columns <- colnames(profiles)
+    invalid.names <- anyDuplicated(columns) || !all(columns %in% profile.columns)
+    if (raw && (!nrow(profiles) || anyNA(profiles) || invalid.names)) {
+      stop("'at' must give non-missing values named by raw covariates in the formula.")
+    }
+    if (!raw && (!is.numeric(profiles) || !nrow(profiles) || any(!is.finite(profiles)) ||
+                 length(columns) != ncol(profiles) || invalid.names)) {
+      stop("'at' must supply finite numeric values named by non-intercept design columns.")
+    }
+    if (is.null(rownames(profiles))) rownames(profiles) <- as.character(seq_len(nrow(profiles)))
+  }
+  n.profiles <- nrow(profiles)
+
+  rows <- seq_len(N)
+  groups <- list(rows)
+  if (!is.null(by)) {
+    group <- by
+    if (is.character(by) && length(by) == 1L) {
+      if (by %in% colnames(data)) group <- data[, by]
+      else if (by %in% colnames(x)) group <- x[, by]
+    }
+    if (!is.atomic(group) || !is.null(dim(group))) stop("'by' must be a grouping vector.")
+    if (length(group) != N && isTRUE(length(group) == object$n.original)) {
+      group <- group[object$row.no]
+    }
+    if (length(group) != N || anyNA(group)) {
+      stop("'by' must name a design column or supply a group for each original or retained row.")
+    }
+    groups <- split(rows, factor(group, levels = unique(group)))
+  }
+
+  endpoint.pairs <- NULL
+  if (effect == "marginal") {
+    if (!is.null(endpoints)) stop("'endpoints' requires 'effect = \"discrete\"'.")
+  } else {
+    if (!is.null(endpoints) &&
+        (!is.list(endpoints) || length(names(endpoints)) != length(endpoints) ||
+         anyDuplicated(names(endpoints)) || !all(names(endpoints) %in% setdiff(varlist, "(Intercept)")))) {
+      stop("'endpoints' must be a named list for the selected non-intercept covariates.")
+    }
+    endpoint.pairs <- lapply(varlist, function(variable) {
+      ends <- endpoints[[variable]]
+      if (is.null(ends)) {
+        observed <- data[weights > 0, variable]
+        if (raw && !is.numeric(observed)) {
+          values <- if (is.factor(observed)) levels(droplevels(observed)) else sort(unique(observed))
+          ends <- values[c(1L, length(values))]
+        } else ends <- range(observed)
+      }
+      # Keep factor labels when extracting individual entries from endpoint pairs.
+      if (raw && is.factor(ends)) ends <- as.character(ends)
+      if ((raw || is.numeric(ends)) && is.null(dim(ends)) && length(ends) == 2L) {
+        ends <- cbind(rep(ends[1L], n.profiles), rep(ends[2L], n.profiles))
+      } else ends <- as.matrix(ends)
+      if (!identical(dim(ends), c(n.profiles, 2L)) ||
+          (!raw && (!is.numeric(ends) || any(!is.finite(ends)))) ||
+          (raw && (!is.atomic(ends) || anyNA(ends)))) {
+        stop("Each entry in 'endpoints' must give two values or a from/to pair per profile.")
+      }
+      ends
+    })
+  }
+
+  # In each group, use either one weighted reference profile or all retained observations.
+  group.designs <- lapply(groups, function(rows) {
+    x.group <- data[rows, , drop = FALSE]
+    group.weights <- weights[rows]
+    if (!any(group.weights > 0)) stop("Each 'by' group must have positive total weight.")
+    if (raw || marg.type == "aveacr") {
+      group.weights <- group.weights/max(group.weights)
+      group.weights <- group.weights/sum(group.weights)
+    }
+    if (marg.type == "atmean") {
+      if (raw) {
+        values <- lapply(x.group, function(column) {
+          if (is.numeric(column) && is.null(dim(column))) return(sum(column*group.weights))
+          if (is.factor(column) || is.character(column) || is.logical(column)) {
+            categories <- if (is.factor(column)) levels(column) else sort(unique(column))
+            totals <- vapply(categories, function(level) sum(group.weights[column == level]), numeric(1L))
+            return(column[match(categories[which.max(totals)], column)])
+          }
+          stop("The formula's reference profile requires numeric or categorical covariates.")
+        })
+        x.group <- as.data.frame(values, optional = TRUE, stringsAsFactors = FALSE, row.names = 1L)
+      } else {
+        x.group <- rbind(weightedColMeans(x.group, group.weights))
+        x.group[, 1L] <- 1
+      }
+      group.weights <- 1
+    }
+    list(x = x.group, weights = group.weights, rows = rows)
+  })
+  locations <- expand.grid(profile = seq_len(n.profiles), group = seq_along(groups),
+                           KEEP.OUT.ATTRS = FALSE)
+  evaluations <- lapply(seq_len(nrow(locations)), function(i) {
+    profile <- locations$profile[i]
+    evaluation <- group.designs[[locations$group[i]]]
+    ends <- lapply(endpoint.pairs, function(ends) ends[profile, ])
+    if (length(ends)) evaluation$endpoints <- do.call(rbind, ends)
+    if (raw) {
+      data <- evaluation$x
+      values <- profiles[profile, , drop = FALSE]
+      for (variable in names(values)) data <- setFormulaValue(data, variable, values[[variable]])
+      if (marg.type == "atmean") evaluation$profile <- data
+      evaluation$x <- formulaDesign(object, data)
+      designAt <- function(variable, value) formulaDesign(object, setFormulaValue(data, variable, value))
+      if (length(ends)) {
+        evaluation$from <- Map(function(variable, pair) designAt(variable, pair[1L]), varlist, ends)
+        evaluation$to <- Map(function(variable, pair) designAt(variable, pair[2L]), varlist, ends)
+      } else {
+        # Approximate dx/dz once and reuse the slope for every coefficient draw.
+        evaluation$slope <- lapply(varlist, function(variable) {
+          centre <- data[[variable]]
+          step <- .Machine$double.eps^(1/3)*pmax(abs(centre), 1)
+          from <- centre - step
+          to <- centre + step
+          (designAt(variable, to) - designAt(variable, from))/(to - from)
+        })
+      }
+    } else {
+      for (variable in colnames(profiles)) evaluation$x[, variable] <- profiles[profile, variable]
+    }
+    evaluation
+  })
+
+  grid <- !is.null(dim(at)) || n.profiles > 1L
+  profile.names <- if (grid) rownames(profiles)[locations$profile] else NA_character_
+  group.names <- if (is.null(by)) NA_character_ else names(groups)[locations$group]
+  evaluation <- data.frame(Term = rep(varlist, times = nrow(locations)),
+    Profile = rep(profile.names, each = n.vars),
+    Group = rep(group.names, each = n.vars), stringsAsFactors = FALSE)
+  labels <- evaluation$Term
+  if (grid) labels <- paste(labels, evaluation$Profile, sep = " @ ")
+  if (!is.null(by)) labels <- paste(labels, evaluation$Group, sep = " / ")
+  labels <- make.unique(labels)
+  rownames(evaluation) <- labels
+  resolved <- if (marg.type == "atmean") {
+    do.call(rbind, lapply(evaluations, function(e) {
+      if (raw) e$profile else e$x[, -1L, drop = FALSE]
+    }))
+  }
+  contrasts <- if (length(endpoint.pairs)) {
+    do.call(rbind, lapply(evaluations, function(e) e$endpoints))
+  }
+  if (!is.null(contrasts)) dimnames(contrasts) <- list(labels, c("From", "To"))
+
   atEndpoint <- function(evaluation, v, end) {
     if (raw) {
       endpoints <- if (end == 1L) evaluation$from else evaluation$to
@@ -385,7 +557,7 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   }
 
   evaluateAll <- function(theta, keep = FALSE, derivatives = FALSE) {
-    results <- lapply(cells$design, evaluate, theta = theta, keep = keep, derivatives = derivatives)
+    results <- lapply(evaluations, evaluate, theta = theta, keep = keep, derivatives = derivatives)
     effects <- do.call(cbind, lapply(results, "[[", "effects"))
     colnames(effects) <- labels
     list(effects = effects,
@@ -436,8 +608,8 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   analytical <- se.method %in% c("HC0", "HC1", "CR0", "CR1")
   result <- evaluateAll(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
   outlist <- list(effects = result$effects, se = NULL, weights = weights,
-                   evaluation = cells$evaluation, profiles = cells$profiles,
-                   contrasts = cells$contrasts, timings = object$timings)
+                   evaluation = evaluation, profiles = resolved,
+                   contrasts = contrasts, timings = object$timings)
   draws <- 0L
   if (has.se) {
     coefficient.vcov <- object$vcov.full
@@ -483,7 +655,7 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
       bar <- if (se.method == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
       on.exit(if (!is.null(bar)) close(bar), add = TRUE)
       if (marg.type == "atmean" && is.null(bar)) {
-        marg.draws <- do.call(cbind, lapply(cells$design, evaluateProfileDraws, theta = theta.draws))
+        marg.draws <- do.call(cbind, lapply(evaluations, evaluateProfileDraws, theta = theta.draws))
       } else {
         marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
         for (r in seq_len(draws)) {

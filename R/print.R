@@ -133,7 +133,10 @@ printEstimates <- function(tab, digits, signif.stars = FALSE, ...) {
       vapply(p.values, format.pval, character(1), digits = digits)
     } else format.pval(p.values, digits = digits)
     if (bootstrap) tab[["Pr(>|z|)"]] <- gsub(" ", "", tab[["Pr(>|z|)"]], fixed = TRUE)
-    if (signif.stars) tab$Signif. <- asterisk(p.values)
+    if (signif.stars) {
+      level <- findInterval(p.values, c(0.001, 0.01, 0.05, 0.10), left.open = TRUE)
+      tab$Signif. <- c("***", "**", "*", ".", "")[level + 1L]
+    }
   }
   if (bootstrap) {
     names(tab)[names(tab) == "Estimate"] <- "Est."

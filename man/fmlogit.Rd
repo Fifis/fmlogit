@@ -9,7 +9,7 @@ fmlogit(
   x,
   weights = NULL,
   beta0 = NULL,
-  method = "BHHH",
+  method = "NR",
   iterlim = 2000L,
   cluster = NULL,
   X = NULL,
@@ -59,7 +59,7 @@ intercept first in each block. If NULL, compare the pairwise fractional
 binary logits from \code{\link[=initEst]{initEst()}} with zero coefficients and use whichever
 gives the larger quasi-log-likelihood.}
 
-\item{method}{Optimiser for \code{\link[maxLik:maxLik]{maxLik::maxLik()}}; default \code{"BHHH"}. Use \code{"CG"}
+\item{method}{Optimiser for \code{\link[maxLik:maxLik]{maxLik::maxLik()}}; default \code{"NR"}. Use \code{"CG"}
 if estimation is slow.}
 
 \item{iterlim}{Positive iteration limit passed to \code{maxLik()}.}

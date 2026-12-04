@@ -72,40 +72,6 @@ inverseInformation <- function(information) {
   solve(information)
 }
 
-modelCovariance <- function(object, weights, cluster) {
-  functions <- modelFunctions(object$y, object$x, weights/mean(weights))
-  bread.inv <- inverseInformation(-functions$hessian(object$raw.estimates))
-  scores <- functions$scoreObs(object$raw.estimates)
-  if (!is.null(cluster)) scores <- rowsum(scores, cluster, reorder = FALSE)
-  bread.inv %*% crossprod(scores) %*% bread.inv
-}
-
-# Use the selected covariance throughout the coefficient tables and extractors.
-setModelCovariance <- function(object, vcov.full, se) {
-  J <- nrow(object$coefficient)
-  K <- ncol(object$coefficient)
-  ynames <- rownames(object$coefficient)
-  xnames <- colnames(object$coefficient)
-  param.names <- names(object$raw.estimates)
-  vcov.full <- (vcov.full + t(vcov.full))/2
-  dimnames(vcov.full) <- list(param.names, param.names)
-  vcov <- stats::setNames(vector("list", J), ynames)
-  vcov[[1L]] <- matrix(0, nrow = K, ncol = K, dimnames = list(xnames, xnames))
-  tabout <- stats::setNames(vector("list", J-1L), ynames[-1L])
-  for (j in seq.int(2L, J)) {
-    block <- seq_len(K) + (j-2L)*K
-    vcov[[j]] <- vcov.full[block, block, drop = FALSE]
-    dimnames(vcov[[j]]) <- list(xnames, xnames)
-    tabout[[j-1L]] <- waldTable(object$coefficient[j, ], sqrt(pmax(0, diag(vcov[[j]]))))
-    rownames(tabout[[j-1L]]) <- xnames
-  }
-  object$vcov.full <- vcov.full
-  object$vcov <- vcov
-  object$estimates <- tabout
-  object$se.method <- se
-  object
-}
-
 # Prepare optimiser settings once for the resamples.
 bootstrapArguments <- function(control) {
   settings <- list(iterlim = control$iterlim, reltol = control$reltol, printLevel = 0L)
@@ -305,8 +271,35 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
       vcov.full <- (correction/previous)*object$vcov.full
     } else {
       clustered <- if (se %in% c("CR0", "CR1")) object$cluster
-      vcov.full <- correction*modelCovariance(object, weights, clustered)
+      functions <- modelFunctions(object$y, object$x, weights/mean(weights))
+      bread.inv <- inverseInformation(-functions$hessian(object$raw.estimates))
+      scores <- functions$scoreObs(object$raw.estimates)
+      if (!is.null(clustered)) scores <- rowsum(scores, clustered, reorder = FALSE)
+      vcov.full <- correction*(bread.inv %*% crossprod(scores) %*% bread.inv)
     }
   }
-  setModelCovariance(object, vcov.full, se)
+
+  # Use the selected covariance throughout the coefficient tables and extractors.
+  J <- nrow(object$coefficient)
+  K <- ncol(object$coefficient)
+  ynames <- rownames(object$coefficient)
+  xnames <- colnames(object$coefficient)
+  param.names <- names(object$raw.estimates)
+  vcov.full <- (vcov.full + t(vcov.full))/2
+  dimnames(vcov.full) <- list(param.names, param.names)
+  vcov <- stats::setNames(vector("list", J), ynames)
+  vcov[[1L]] <- matrix(0, nrow = K, ncol = K, dimnames = list(xnames, xnames))
+  tabout <- stats::setNames(vector("list", J-1L), ynames[-1L])
+  for (j in seq.int(2L, J)) {
+    block <- seq_len(K) + (j-2L)*K
+    vcov[[j]] <- vcov.full[block, block, drop = FALSE]
+    dimnames(vcov[[j]]) <- list(xnames, xnames)
+    tabout[[j-1L]] <- waldTable(object$coefficient[j, ], sqrt(pmax(0, diag(vcov[[j]]))))
+    rownames(tabout[[j-1L]]) <- xnames
+  }
+  object$vcov.full <- vcov.full
+  object$vcov <- vcov
+  object$estimates <- tabout
+  object$se.method <- se
+  object
 }

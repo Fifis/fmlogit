@@ -251,12 +251,69 @@ summary.fmlogit <- function(object, varlist = NULL, digits = 3, print = FALSE,
     optimiser <- list(type = object$fit.control$method, iterations = NA,
                       code = object$conv.code, message = object$convergence)
   }
+
+  # Diagnostics use relative weights with mean one over positive-weight rows.
+  # This scale is distinct from the original-weight quasi-log-likelihood.
+  weights <- fitWeights(object)
+  positive <- weights > 0
+  y <- object$y[positive, , drop = FALSE]
+  x <- object$x[positive, , drop = FALSE]
+  weights <- weights[positive]/max(weights)
+  weights <- weights/mean(weights)
+  N <- nrow(y)
+  J <- ncol(y)
+  K <- ncol(x)
+  model <- softmax(object$raw.estimates, x, J)
+  averaging.weights <- weights/sum(weights)
+  observed <- colSums(y*averaging.weights)
+  response <- cbind(
+    Observed = observed,
+    Fitted = colSums(model$p*averaging.weights),
+    RMSE = sqrt(colSums((y - model$p)^2*averaging.weights)),
+    `Pr(y=0)` = colSums((y == 0)*averaging.weights),
+    `Pr(y=1)` = colSums((y == 1)*averaging.weights)
+  )
+
+  positive.y <- y > 0
+  share <- y[positive.y]
+  log.share <- log(share)
+  deviance <- function(log.p) {
+    terms <- matrix(0, N, J)
+    terms[positive.y] <- share*(log.share - log.p[positive.y])
+    2*sum(weights*rowSums(terms))
+  }
+  null.log.p <- matrix(log(observed), N, J, byrow = TRUE)
+  fitted.log.p <- model$eta - model$log.denom
+
+  slopes <- which(rep(seq_len(K) != 1L, J-1L))
+  q <- length(slopes)
+  wald <- list(statistic = NA_real_, parameter = q, p.value = NA_real_)
+  if (q > 0L) {
+    covariance <- object$vcov.full[slopes, slopes, drop = FALSE]
+    factor <- if (all(is.finite(covariance)) && qr(covariance)$rank == q) {
+      tryCatch(chol(covariance), error = function(e) NULL)
+    } else NULL
+    if (!is.null(factor)) {
+      wald$statistic <- sum(backsolve(factor, object$raw.estimates[slopes],
+                                    transpose = TRUE)^2)
+      wald$p.value <- stats::pchisq(wald$statistic, q, lower.tail = FALSE)
+    }
+  }
+
+  diagnostics <- list(nobs = nrow(object$y), n.positive = N, rank = K*(J-1L),
+                      response = response,
+                      null.deviance = deviance(null.log.p),
+                      deviance = deviance(fitted.log.p),
+                      df.null = (N-1L)*(J-1L),
+                      df.residual = (N-K)*(J-1L),
+                      aic = stats::AIC(object), wald = wald)
+
   out <- c(list(call = object$call, formula.text = modelFormula(object$y, object$x),
                 coefficients = coefficients, tables = tables,
                 baseline = object$baseline, likelihood = object$likelihood,
                 level = level, maximType = optimiser$type, iterations = optimiser$iterations,
                 returnCode = optimiser$code, returnMessage = optimiser$message,
-                digits = digits), modelFitStatistics(object))
+                digits = digits), diagnostics)
   out <- summaryMetadata(out, object, tables = tables)
   class(out) <- "summary.fmlogit"
   if (print) print(out)
@@ -306,7 +363,15 @@ summary.fmlogit.margins <- function(object, varlist = NULL, digits = 3,
   n.vars <- length(var.col.no)
   varlist <- xnames[var.col.no]
 
-  tables <- summaryMarginTables(object, var.col.no)
+  tables <- if (!is.null(object$ztable)) {
+    object$ztable[var.col.no]
+  } else if (is.null(object[["se"]])) {
+    t(object$effects[, var.col.no, drop = FALSE])
+  } else {
+    stats::setNames(lapply(var.col.no, function(k) {
+      waldTable(object$effects[, k], object[["se"]][, k])
+    }), colnames(object$effects)[var.col.no])
+  }
   if (is.matrix(tables)) {
     tab <- matrix(as.vector(t(tables)), ncol = 1L, dimnames = list(NULL, "Estimate"))
   } else tab <- do.call(rbind, tables)
@@ -422,13 +487,6 @@ summaryMetadata <- function(out, object, tables) {
   attr(out, "bootstrap") <- bootstrap
   attr(out, "timings") <- out$timings
   out
-}
-
-summaryMarginTables <- function(object, var.col.no) {
-  if (!is.null(object$ztable)) return(object$ztable[var.col.no])
-  if (is.null(object[["se"]])) return(t(object$effects[, var.col.no, drop = FALSE]))
-  tables <- lapply(var.col.no, function(k) waldTable(object$effects[, k], object[["se"]][, k]))
-  stats::setNames(tables, colnames(object$effects)[var.col.no])
 }
 
 #' @rdname summary.fmlogit

@@ -55,14 +55,3 @@ bread.fmlogit <- function(x, ...) {
   dimnames(bread) <- list(param.names, param.names)
   bread
 }
-
-# Use base R hooks to register methods without requiring sandwich at load time.
-registerSandwichMethods <- function() {
-  register <- function(...) {
-    ns <- asNamespace("sandwich")
-    registerS3method("estfun", "fmlogit", estfun.fmlogit, envir = ns)
-    registerS3method("bread", "fmlogit", bread.fmlogit, envir = ns)
-  }
-  if (isNamespaceLoaded("sandwich")) register()
-  else setHook(packageEvent("sandwich", "onLoad"), register)
-}
