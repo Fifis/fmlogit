@@ -88,9 +88,6 @@
 #' multinomial logit quasi-maximum likelihood estimator under
 #' alternative outcome distributions, including boundary values.
 #'
-#' The function calls \code{\link{set.seed}}, thereby resetting
-#' the global random-number generator state.
-#'
 #' @return A named list containing:
 #' \describe{
 #'   \item{\code{x}}{
@@ -200,6 +197,8 @@ simulatedShares <- function(N = 500L, J = 3L, K = 5L,
     stop("`concentration` must be a positive finite number.")
   }
 
+  restore.seed <- preserveSeed()
+  on.exit(restore.seed(), add = TRUE)
   set.seed(seed)
 
   # Design matrix: intercept FIRST

@@ -138,9 +138,6 @@ The function can therefore be used to investigate consistency,
 finite-sample behaviour, and robustness of the fractional
 multinomial logit quasi-maximum likelihood estimator under
 alternative outcome distributions, including boundary values.
-
-The function calls \code{\link{set.seed}}, thereby resetting
-the global random-number generator state.
 }
 \examples{
 # Five outcomes and three design columns

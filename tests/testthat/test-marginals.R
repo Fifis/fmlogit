@@ -43,8 +43,8 @@ test_that("Krinsky-Robb uncertainty is stable and preserves the caller seed", {
   expect_lt(max(abs(kr$se/delta$se - 1)), 0.35)
 
   fit <- margins.fit
-  old.seed <- .Random.seed
-  on.exit(assign(".Random.seed", old.seed, envir = .GlobalEnv), add = TRUE)
+  restore.seed <- preserveSeed()
+  on.exit(restore.seed(), add = TRUE)
   set.seed(123)
   caller <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = NULL, R = 8L)
   rm(".Random.seed", envir = .GlobalEnv)
