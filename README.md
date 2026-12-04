@@ -197,14 +197,14 @@ Standard errors: HC1
 
 Coefficients:
                    Estimate Std. Error z value Pr(>|z|)
-travel:(Intercept)   1.1824     0.1149   10.29  < 2e-16 ***
-travel:income       -0.5393     0.0346  -15.58  < 2e-16 ***
-travel:urban1        0.8712     0.1424    6.12  9.5e-10 ***
-travel:urban2        0.5369     0.1110    4.84  1.3e-06 ***
-other:(Intercept)   -1.0619     0.1842   -5.76  8.2e-09 ***
-other:income         0.4674     0.0487    9.60  < 2e-16 ***
-other:urban1        -0.5965     0.1308   -4.56  5.1e-06 ***
-other:urban2        -1.1348     0.1952   -5.81  6.1e-09 ***
+travel:(Intercept)   1.1822     0.1148   10.29  < 2e-16 ***
+travel:income       -0.5393     0.0346  -15.57  < 2e-16 ***
+travel:urban1        0.8709     0.1424    6.12  9.6e-10 ***
+travel:urban2        0.5368     0.1110    4.84  1.3e-06 ***
+other:(Intercept)   -1.0624     0.1843   -5.77  8.1e-09 ***
+other:income         0.4676     0.0487    9.60  < 2e-16 ***
+other:urban1        -0.5972     0.1308   -4.57  5.0e-06 ***
+other:urban2        -1.1352     0.1952   -5.82  6.1e-09 ***
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -222,12 +222,12 @@ Joint Wald test of slopes: chi-squared = 629 on 6 df, p-value = <2e-16
 Residual quasi-deviance:  8.44 on 192 degrees of freedom
 AIC: 624
 
-Optimiser: BHHH maximisation
-Iterations: 15
-Convergence code: 8
-Message: successive function values within relative tolerance limit (reltol)
+Optimiser: Newton-Raphson maximisation
+Iterations: 3
+Convergence code: 1
+Message: gradient close to zero (gradtol)
 
-Optimisation took 0.37 seconds
+Optimisation took 0.04 seconds
 ```
 
 ```r
@@ -235,13 +235,13 @@ head(fitted(fit))
 ```
 
 ```
-       home    travel     other
-1 0.3231265 0.4374227 0.2394507
-2 0.3234794 0.4358143 0.2407063
-3 0.3231265 0.4374227 0.2394507
-4 0.3371587 0.2738642 0.3889771
-5 0.3250176 0.4285932 0.2463892
-6 0.3010498 0.0554388 0.6435114
+       home     travel     other
+1 0.3231494 0.43742745 0.2394232
+2 0.3235021 0.43581902 0.2406789
+3 0.3231494 0.43742744 0.2394232
+4 0.3371621 0.27386862 0.3889692
+5 0.3250397 0.42859814 0.2463622
+6 0.3010097 0.05544282 0.6435475
 ```
 
 The summary compares observed and fitted mean shares, reports response-scale
@@ -287,14 +287,14 @@ Standard errors: CR1 (20 clusters)
 
 Coefficients:
                    Estimate Std. Error z value Pr(>|z|)
-travel:(Intercept)   1.1824     0.1820    6.50  8.1e-11 ***
+travel:(Intercept)   1.1822     0.1819    6.50  8.1e-11 ***
 travel:income       -0.5393     0.0472  -11.43  < 2e-16 ***
-travel:urban1        0.8712     0.2569    3.39  0.00069 ***
-travel:urban2        0.5369     0.1788    3.00  0.00268 **
-other:(Intercept)   -1.0619     0.3852   -2.76  0.00584 **
-other:income         0.4674     0.0986    4.74  2.2e-06 ***
-other:urban1        -0.5965     0.2600   -2.29  0.02181 *
-other:urban2        -1.1348     0.4001   -2.84  0.00457 **
+travel:urban1        0.8709     0.2569    3.39   0.0007 ***
+travel:urban2        0.5368     0.1788    3.00   0.0027 **
+other:(Intercept)   -1.0624     0.3853   -2.76   0.0058 **
+other:income         0.4676     0.0987    4.74  2.2e-06 ***
+other:urban1        -0.5972     0.2601   -2.30   0.0217 *
+other:urban2        -1.1352     0.4002   -2.84   0.0046 **
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -308,14 +308,14 @@ round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 4)
 
 ```
                       HC1    CR1  ratio
-travel:(Intercept) 0.1149 0.1820 1.5841
+travel:(Intercept) 0.1148 0.1819 1.5841
 travel:income      0.0346 0.0472 1.3624
 travel:urban1      0.1424 0.2569 1.8038
 travel:urban2      0.1110 0.1788 1.6111
-other:(Intercept)  0.1842 0.3852 2.0910
-other:income       0.0487 0.0986 2.0263
-other:urban1       0.1308 0.2600 1.9886
-other:urban2       0.1952 0.4001 2.0503
+other:(Intercept)  0.1843 0.3853 2.0910
+other:income       0.0487 0.0987 2.0263
+other:urban1       0.1308 0.2601 1.9885
+other:urban2       0.1952 0.4002 2.0503
 ```
 
 Clustering changes the estimated covariance matrix, not the coefficient
@@ -610,8 +610,8 @@ estimator then optimises the full joint objective. With `J` outcomes and `K`
 design columns including the intercept, there are `(J - 1) * K` free
 coefficients.
 
-The default optimiser is `"BHHH"`. Other supported `maxLik` methods,
-such as `"BFGS"` or `"CG"`, can be selected through `method`.
+The default optimiser is `"NR"`. Other supported `maxLik` methods,
+such as `"BFGS"`, `"BHHH"` or `"CG"`, can be selected through `method`.
 Inspect `fit$convergence` and `fit$conv.code` when assessing the result.
 Computing time depends on sample size, the number of coefficients, scaling,
 and convergence; no general timing guarantee is possible.

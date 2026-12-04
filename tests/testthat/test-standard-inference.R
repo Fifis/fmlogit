@@ -3,9 +3,9 @@ w <- c(0, seq_len(35L))
 y <- s$y.dirichlet
 y[2L, ] <- NA_real_
 cluster <- rep(1:2, each = 18L)
-fit <- fmlogit(y, s$x, weights = w, method = "NR")
+fit <- fmlogit(y, s$x, weights = w)
 grouped <- fmlogit(y, s$x, weights = w, cluster = cluster,
-                   beta0 = coef(fit), method = "NR")
+                   beta0 = coef(fit))
 
 test_that("Extractors, links and scores respect the retained rows and baseline", {
   expect_identical(names(coef(fit)), colnames(vcov(fit)))

@@ -2,9 +2,9 @@ test_that("Finite-sample corrections use positive weights and count every outcom
   s <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
   weights <- c(0, 0, 3:36)
   cluster <- rep(1:6, each = 6L)
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, method = "NR")
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights)
   grouped <- fmlogit(fit$y, fit$x, weights = weights, cluster = cluster,
-                     beta0 = coef(fit), method = "NR")
+                     beta0 = coef(fit))
   N <- sum(weights(fit) > 0)
   d <- length(coef(fit))
   G <- length(unique(grouped$cluster))
@@ -34,7 +34,7 @@ test_that("Finite-sample corrections use positive weights and count every outcom
 test_that("Rare outcomes and small samples warn against unreliable inference", {
   x <- data.frame(z = c(-1, 0, 1, 2), dummy = c(0, 1, 0, 1))
   p <- exp(cbind(base = 0, second = 0.2 + 0.1*x$z, third = -30 + 0.2*x$dummy))
-  expect_warning(fit <- fmlogit(p/rowSums(p), x, se = "HC0", method = "NR",
+  expect_warning(fit <- fmlogit(p/rowSums(p), x, se = "HC0",
                                beta0 = c(0.2, 0.1, 0, -30, 0, 0.2)), "poorly conditioned")
   expect_error(summary(fit, se = "HC1"), "more positive-weight observations")
 })

@@ -1,7 +1,7 @@
 s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
 weights <- rep(1, nrow(s$x))
 weights[which.max(s$x[, "x1"])] <- 0
-fit <- fmlogit(s$y.multinom, s$x, weights = weights, method = "NR")
+fit <- fmlogit(s$y.multinom, s$x, weights = weights)
 margins <- effects(fit, marg.type = "aveacr", varlist = "x1")
 
 test_that("Margins plots align observation groups with the horizontal axis", {

@@ -2,12 +2,12 @@ x <- cbind(income = c(seq(-1, 1, length.out = 20L), 100), urban = c(rep(0:1, 10L
 share <- plogis(-0.2 + 3*pmin(x[, "income"], 1) - 0.3*x[, "urban"]) + 0.01*sin(seq_len(nrow(x)))
 share[1:2] <- c(0, 1)
 fit.summary <- fmlogit(unname(cbind(1 - share, share)), unname(x),
-                      weights = c(rep(1:2, 10L), 0), method = "NR", se = "HC0")
+                      weights = c(rep(1:2, 10L), 0), se = "HC0")
 
 test_that("Unnamed fitted models print a baseline and compare by AIC", {
   expect_output(print(fit.summary), "(y1*, y2) ~ (Intercept) + x1 + x2", fixed = TRUE)
   null <- fmlogit(fit.summary$y, fit.summary$x[, 1L, drop = FALSE],
-                  weights = fit.summary$weights, method = "NR")
+                  weights = fit.summary$weights)
   expect_lt(AIC(null, fit.summary)$AIC[2L], AIC(null))
   expect_error(AIC(fit.summary, list()), "fmlogit objects")
 })

@@ -1,11 +1,11 @@
 s <- simulatedShares(N = 24L, J = 3L, K = 3L, seed = 1L)
 weights <- exp(s$x[, "x1"]/3)
 weights[1:2] <- 0
-inference.fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, method = "NR")
+inference.fit <- fmlogit(s$y.dirichlet, s$x, weights = weights)
 
 test_that("Intercept-only fits require an explicit term for effects", {
   s <- simulatedShares(N = 8L, J = 3L, K = 1L)
-  fit <- fmlogit(s$y.dirichlet, s$x, method = "NR")
+  fit <- fmlogit(s$y.dirichlet, s$x)
   expect_error(effects(fit), "intercept-only")
   expect_equal(as.vector(effects(fit, varlist = "(Intercept)", effect = "discrete")$effects),
                rep(0, 3L))
@@ -48,7 +48,7 @@ test_that("Clustering a margins summary changes uncertainty and preserves estima
 test_that("Bootstrap warns about discarded draws and stops when too few succeed", {
   x <- data.frame(rare = c(1, rep(0, 11L)))
   other <- 0.3 + 0.15*x$rare + seq_len(nrow(x))/100
-  fit <- fmlogit(cbind(base = 1-other, other = other), x, method = "NR")
+  fit <- fmlogit(cbind(base = 1-other, other = other), x)
 
   # Samples missing the sole nonzero row cannot identify the slope.
   expect_output(expect_warning(

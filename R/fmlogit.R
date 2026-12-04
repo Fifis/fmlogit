@@ -177,7 +177,7 @@ pairwiseStart <- function(y, x, weights) {
 #'   intercept first in each block. If NULL, compare the pairwise fractional
 #'   binary logits from [initEst()] with zero coefficients and use whichever
 #'   gives the larger quasi-log-likelihood.
-#' @param method Optimiser for [maxLik::maxLik()]; default `"BHHH"`. Use `"CG"`
+#' @param method Optimiser for [maxLik::maxLik()]; default `"NR"`. Use `"CG"`
 #'   if estimation is slow.
 #' @param iterlim Positive iteration limit passed to `maxLik()`.
 #' @param reltol Positive relative convergence tolerance passed to `maxLik()`.
@@ -411,7 +411,7 @@ pairwiseStart <- function(y, x, weights) {
 #'                  parallel = "snow", ncpus = 2, progress = TRUE)
 #' }
 fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
-                    method = "BHHH", iterlim = 2000L, cluster = NULL, X = NULL,
+                    method = "NR", iterlim = 2000L, cluster = NULL, X = NULL,
                     reltol = 1e-8, print.level = 0L,
                     se = NULL, boot = FALSE,
                     R = 1000, seed = 1, parallel = c("no", "multicore", "snow"),
@@ -624,7 +624,14 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     object$terms <- terms
     object$xlevels <- stats::.getXlevels(terms, frame)
     object$contrasts <- attr(x, "contrasts")
-    object$formula.data <- formulaData(terms, data, N0)[keep.rows, , drop = FALSE]
+    # Retain row-level inputs, including variables inside transformed terms.
+    raw <- data.frame(row.names = seq_len(N0))
+    for (variable in all.vars(stats::delete.response(terms))) {
+      value <- if (variable %in% names(data)) data[[variable]]
+        else get0(variable, envir = environment(terms), inherits = TRUE)
+      if (NROW(value) == N0) raw[[variable]] <- value
+    }
+    object$formula.data <- raw[keep.rows, , drop = FALSE]
     rownames(object$formula.data) <- rownames(x)
   }
   if (boot || se == "boot") {

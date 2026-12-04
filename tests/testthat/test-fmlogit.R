@@ -1,9 +1,9 @@
 test_that("Multinomial shares can be fitted and predicted from known coefficients", {
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 2L)
   theta.init <- initEst(s$y.multinom, s$x)
-  fit <- fmlogit(s$y.multinom, s$x, beta0 = theta.init)
+  fit <- fmlogit(s$y.multinom, s$x, beta0 = theta.init, method = "BHHH")
   expect_true(fit$conv.code %in% c(0L, 1L, 2L, 8L))
-  expect_warning(fmlogit(s$y.multinom, s$x, beta0 = 0*theta.init, method = "NR", iterlim = 1L),
+  expect_warning(fmlogit(s$y.multinom, s$x, beta0 = 0*theta.init, iterlim = 1L),
                  "did not report ordinary convergence")
   expect_equal(as.matrix(predict(fit)), as.matrix(fitted(fit)))
   expect_equal(rowSums(residuals(fit)), rep(0, nrow(fit$y)), tolerance = 1e-12)
@@ -26,7 +26,7 @@ test_that("Intercept-only starting values reproduce the mean-share ratio", {
   y <- cbind(base = c(0.2, 0.3, 0.4), other = c(0.8, 0.7, 0.6))
   theta.init <- initEst(y, matrix(1, nrow = nrow(y), ncol = 1L))
   expect_equal(unname(theta.init), qlogis(mean(y[, "other"])), tolerance = 1e-8)
-  fit <- fmlogit(y ~ 1, method = "NR")
+  fit <- fmlogit(y ~ 1)
   expect_equal(unname(coef(fit)), unname(theta.init))
 })
 
@@ -49,7 +49,7 @@ test_that("A weighted formula fit preserves design terms and retained rows", {
   cluster[7L] <- NA_character_
   weights <- seq_len(nrow(d))/nrow(d)
   form <- cbind(share1, share2, share3) ~ income*urban
-  fit <- fmlogit(form, data = d, weights = weights, cluster = cluster, method = "NR")
+  fit <- fmlogit(form, data = d, weights = weights, cluster = cluster)
   retained <- setdiff(seq_len(nrow(d)), c(3L, 5L, 7L))
   expect_equal(list(rows = fit$row.no, weights = weights(fit), cluster = fit$cluster),
                list(rows = retained, weights = weights[retained], cluster = cluster[retained]))
@@ -133,7 +133,7 @@ test_that("Rounding repair keeps shares and the deprecated design argument usabl
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   y <- s$y.dirichlet
   y[1L, ] <- y[1L, ]*(1 + 1e-3)
-  expect_warning(expect_warning(fit <- fmlogit(y, X = s$x, method = "NR"),
+  expect_warning(expect_warning(fit <- fmlogit(y, X = s$x, method = "BFGS"),
                                 "[Dd]eprecat"), "normalis")
   expect_equal(fit$y, s$y.dirichlet, tolerance = 1e-15)
 

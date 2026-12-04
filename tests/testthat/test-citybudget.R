@@ -3,7 +3,7 @@ test_that("The packaged citybudget data reproduce the published Stata reference"
   ynames <- c("governing", "safety", "education", "recreation", "social", "urbanplanning")
   xnames <- c("minorityleft", "noleft", "houseval", "popdens")
   fit <- fmlogit(citybudget[, ynames], citybudget[, xnames],
-                  method = "NR", reltol = 1e-10, se = "HC0")
+                  reltol = 1e-10, se = "HC0")
   expect_equal(unname(fit$count["Obs"]), 392)
   expect_lt(abs(fit$likelihood + 673.12025), 1e-5)
   # Historical Stata coefficients, with its intercept moved to the first position.

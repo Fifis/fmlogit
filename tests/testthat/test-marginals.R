@@ -2,7 +2,7 @@ s <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 3L)
 s$x[, 3L] <- as.integer(s$x[, 3L] > 0)
 colnames(s$x)[-1L] <- c("income", "indicator")
 colnames(s$y.multinom) <- c("reference", "second", "third")
-margins.fit <- fmlogit(s$y.multinom, s$x, se = "HC0", method = "NR")
+margins.fit <- fmlogit(s$y.multinom, s$x, se = "HC0")
 
 test_that("Share slopes and binary changes agree with predictions", {
   fit <- margins.fit

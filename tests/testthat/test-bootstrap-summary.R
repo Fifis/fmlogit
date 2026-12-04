@@ -8,7 +8,7 @@ parallel <- if (.Platform$OS.type == "windows") "no" else "multicore"
 set.seed(93L)
 quiet <- capture.output(
   fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster,
-                 method = "NR", boot = TRUE, R = 5L, seed = NULL,
+                 boot = TRUE, R = 5L, seed = NULL,
                  progress = FALSE, parallel = parallel, ncpus = 2L)
 )
 saved <- fit$bootstrap
@@ -48,7 +48,7 @@ test_that("Bootstrap summaries reuse refits for coefficients and valued effects"
   drawn <- boot::boot.array(saved$result, indices = TRUE)[which(saved$success)[1L], ]
   rows <- unlist(lapply(drawn, function(g) which(cluster == g)), use.names = FALSE)
   replay <- fmlogit(fit$y[rows, ], fit$x[rows, ], weights = fit$weights[rows],
-                    beta0 = coef(fit), method = "NR")
+                    beta0 = coef(fit))
   expect_equal(unname(saved$estimates[1L, ]), unname(coef(replay)), tolerance = 1e-5)
   point <- fit
   point$raw.estimates <- coef(replay)

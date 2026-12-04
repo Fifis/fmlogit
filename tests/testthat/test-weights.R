@@ -2,7 +2,7 @@ weighted.data <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
 weighted.weights <- ifelse(weighted.data$x[, "x1"] > 0, 5, 1)
 weighted.weights[1L] <- 0
 weighted.fit <- fmlogit(weighted.data$y.dirichlet, weighted.data$x,
-                        weights = weighted.weights, se = "HC0", method = "NR")
+                        weights = weighted.weights, se = "HC0")
 
 test_that("Weighted average effects agree with replicated rows and recombine across groups", {
   fit <- weighted.fit
@@ -24,7 +24,7 @@ test_that("Weighted average effects agree with replicated rows and recombine acr
 
 test_that("Changing weight units preserves estimates and robust inference", {
   fit <- weighted.fit
-  rescaled <- fmlogit(fit$y, fit$x, weights = 1e4*fit$weights, se = "HC0", method = "NR")
+  rescaled <- fmlogit(fit$y, fit$x, weights = 1e4*fit$weights, se = "HC0")
   expect_equal(fit$raw.estimates, rescaled$raw.estimates, tolerance = 1e-6)
   expect_equal(vcov(fit), vcov(rescaled), tolerance = 1e-6)
   expect_equal(as.numeric(logLik(rescaled)), 1e4*as.numeric(logLik(fit)), tolerance = 1e-6)
@@ -59,8 +59,8 @@ test_that("Rescaling weights preserves simulated uncertainty with few clusters",
   s <- simulatedShares(N = 80L, J = 2L, K = 3L, seed = 5L)
   weights <- exp(s$x[, "x1"]/2)
   cluster <- rep(1:2, each = 40L)
-  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster, method = "BFGS")
-  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster, method = "BFGS")
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster)
+  rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster)
   # With two clusters the covariance is singular. Its square root can be sensitive to round-off.
   result <- effects(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
   comparison <- effects(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
