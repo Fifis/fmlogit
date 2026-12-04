@@ -1,0 +1,549 @@
+---
+title: 'R’s fmlogit for Stata users'
+subtitle: 'A painless transition to better software'
+author:
+  - 'Andreï Victorovitch Kostyrka'
+date: '4 December 2026'
+lang: en-GB
+abstract: >
+  This vignette explains the differences and similarities between Stata’s and
+  R’s implementation of fractional multinomial logit, provides numerous examples
+  of function correspondence between the two languages, and discusses the
+  limitations of both packages.
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{R’s fmlogit for Stata users}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+**Package version:** `r read.dcf("../DESCRIPTION", fields = "Version")[1L]`.
+**Source:** [Fifis/fmlogit](https://github.com/Fifis/fmlogit).
+**Maintainer:** [Andreï V. Kostyrka](mailto:andrei.kostyrka@gmail.com).
+
+
+# Why move a fractional logit analysis to R?
+
+This article is written specifically for those who want to estimate a fractional
+multinomial logit model (fmlogit) in Stata; we explain how it can be equivalently
+done in R.
+Suppose that you have a model that you already trust. 
+Specify the same budget shares as the dependent variable, load the same data set,
+move the reference category into the first column, estimate the model, then check
+the fit against existing results.
+Once that agrees, predictions, effects, plots and tables can all come from the
+same saved R object. And more importantly, you can easily extract information from
+multiple saved estimated objects at once. Your colleague can run the
+analysis on their own computer without buying a software licence. R is [free
+software](https://www.r-project.org/about.html).
+
+For a cost comparison, StataCorp’s [US Prof+ plan](https://www.stata.com/order/new/edu/profplus/)
+prices for a new annual
+single-user licence are (as of December 2026) \$175 for Stata/BE, \$275 for
+Stata/SE and \$395 for two-core Stata/MP. These are academic
+prices for eligible faculty and staff. StataCorp quotes prices by country
+and licence category. On its [student price list](https://www.stata.com/order/new/edu/profplus/student-pricing/),
+a new single-user Stata/BE
+licence costs \$48 for six months or \$94 for a year.
+
+The official R repository, CRAN, lists [25,904 available R packages](https://cran.r-project.org/web/packages/)
+as of December 2026.
+The Boston College Statistical Software Components series on EconPapers,
+the Bocode catalogue that carries the Stata module, listed
+[4,727 entries](https://econpapers.repec.org/software/)
+in the November 2026 EconPapers snapshot. 
+
+R has a huge public community to turn to for tutorials and examples.
+In addition, AI tools and LLM were trained on publicly available R source and package data,
+which is why digital assistants are capable of producing R code of the highest quality.
+R is so popular, it competes with popular programming languages in reputable rankings. 
+
+| Source and date | R | Stata |
+|:---|:---|:---|
+| [TIOBE, November 2026](https://www.tiobe.com/tiobe-index/) | 7th, with a rating of 2.27% | Tracked, outside the published top 100 |
+| [RedMonk, January 2026](https://redmonk.com/sogrady/2026/04/14/language-rankings-1-26/) | 13th in the ranking based on GitHub and Stack Overflow activity | Outside the published top 20 |
+| [Stack Exchange Inc., Developer Survey 2026](https://survey.stackoverflow.co/2026/technology/data/languages) | 639 of 14,099 respondents to the language question, or 4.5% | No separate response category |
+
+The Stata reference is Maarten L. Buis’s `fmlogit` 1.3.0, distributed as
+[SSC/RePEc S456976](https://ideas.repec.org/c/boc/bocode/s456976.html) and revised in February 2017. The `citybudget` data set comes from its
+Statistics Netherlands (CBS) example on municipal expenditure in 2005.
+The R examples use the package documented by this vignette. Stata benchmark
+numbers are from Buis’s [published output](https://www.maartenbuis.nl/software/fmlogit.html). 
+
+
+# Get started with municipal budgets
+
+The `citybudget` data contains six shares of each municipality's 2005 budget.
+We put `governing` first, making it the baseline, and explain the shares
+using the political composition of the city government (`pol`), average house value
+(`houseval`) and population density (`popdens`). House values are measured in units of €100,000
+and density in thousands of residents per square kilometre.
+
+## Fit the same model in both programs
+
+The SSC demonstration uses `pol = minorityleft + 2*noleft`. A majority-left
+government is the reference level of this covariate.
+
+The [R fmlogit package repository](https://github.com/Fifis/fmlogit) gives the R installation instructions.
+
+```stata
+ssc install fmlogit
+use http://fmwww.bc.edu/repec/bocode/c/citybudget.dta, clear
+generate pol = minorityleft + 2*noleft
+fmlogit governing safety education recreation social urbanplanning, ///
+    eta(ib0.pol houseval popdens)
+```
+
+```{r citybudget-fit}
+library(fmlogit)
+data("citybudget", package = "fmlogit")
+d <- citybudget
+d$pol <- factor(d$minorityleft + 2*d$noleft, levels = 0:2,
+                labels = c("majority", "minority", "no left"))
+fit <- fmlogit(cbind(governing, safety, education, recreation, social, urbanplanning) ~
+                 pol + houseval + popdens, data = d)
+```
+
+# A Stata-to-R command guide
+
+For the Stata examples in the table below, define `global bshares governing safety education recreation social urbanplanning`. In R, recover the formula from the fit above as shown below.
+Each row makes its own request of that fit unless it creates a named result. A blank Stata cell indicates that there is no direct counterpart in this SSC workflow. Some of those tasks can be programmed using general Stata commands.
+
+```{r citybudget-formula}
+f <- cbind(governing, safety, education, recreation, social, urbanplanning) ~ pol + houseval + popdens
+```
+
+The examples below use 1,000 Krinsky–Robb draws (fast) and 1,000 bootstrap (slow) replications. Reduce `R` to 100 draws to save time.
+
+| Task | Stata | R |
+| :--- | :--- | :--- |
+| Load the example data | `use http://fmwww.bc.edu/repec/bocode/c/citybudget.dta, clear` | `data("citybudget", package = "fmlogit"); d <- citybudget` |
+| Turn the political indicators into a factor | `generate pol = minorityleft + 2*noleft`; use `i.pol` in the model | `d$pol <- factor(d$minorityleft + 2*d$noleft, levels = 0:2, labels = c("majority", "minority", "no left"))` |
+| Fit the 6 shares with `governing` as the baseline | `fmlogit $bshares, eta(ib0.pol houseval popdens)` | `fit <- fmlogit(f, data = d)` |
+| Interact house value with the political factor | `fmlogit $bshares, eta(ib0.pol##c.houseval popdens)` | `fmlogit(update(f, . ~ pol*houseval + popdens), data = d)` |
+| Fit only municipalities below a density of 2 | `fmlogit $bshares if popdens < 2, eta(ib0.pol houseval popdens)` | `fmlogit(f, data = subset(d, popdens < 2))` |
+| Choose BFGS and allow up to 500 iterations | `fmlogit $bshares, eta(ib0.pol houseval popdens) technique(bfgs) iterate(500)` | `fmlogit(f, data = d, method = "BFGS", iterlim = 500)` |
+| Supply relative observation weights `w` | | `fmlogit(f, data = d, weights = w)` |
+| Re-display a fit | `fmlogit` | `summary(fit)` |
+| Count the effective sample size | `display e(N)` | `nobs(fit)` |
+| Find out which rows were used | `generate byte sample_used = e(sample)` | `fit$row.no` |
+| Inspect convergence | `ereturn list` | `fit$optimiser` |
+| Extract the free coefficient vector | `matrix list e(b)` | `coef(fit)` |
+| Extract the full coefficient covariance | `matrix list e(V)` | `vcov(fit)` |
+| Compare observed and fitted mean shares, inspect RMSE | | `summary(fit)$response` |
+| Extract the maximised quasi-log-likelihood | `display e(ll)` | `logLik(fit)` |
+| Show the coefficient table with robust SEs | `fmlogit $bshares, eta(ib0.pol houseval popdens)` | `summary(fit, se = "HC1")` |
+| Show the robust table without a finite-sample correction | | `summary(fit, se = "HC0")` |
+| Cluster the covariance by region | `fmlogit $bshares, eta(ib0.pol houseval popdens) cluster(region)` | `summary(fit, se = "CR1", cluster = region)` |
+| Cluster without a finite-sample multiplier | | `summary(fit, se = "CR0", cluster = region)` |
+| Show a 90% interval for the safety house-value coefficient | `lincom [eta_safety]houseval, level(90)` | `confint(fit, "safety:houseval", level = 0.90)` |
+| Test whether the two house-value coefficients are equal | `test [eta_safety]houseval = [eta_education]houseval` | `car::linearHypothesis(fit, "safety:houseval = education:houseval", test = "Chisq")` |
+| Estimate their difference and its SE | `lincom [eta_safety]houseval - [eta_education]houseval` | `` car::deltaMethod(fit, "`safety:houseval` - `education:houseval`") `` |
+| Exponentiate a safety coefficient and get its SE | `nlcom exp(_b[eta_safety:houseval])` | `` car::deltaMethod(fit, "exp(`safety:houseval`)") `` |
+| Get all fitted shares, in the order of the outcomes | `predict double share_fit* if e(sample), pr` | `fitted(fit)` |
+| Get just the fitted safety share | `predict double safety_fit if e(sample), pr outcome(safety)` | `predict(fit)$safety` |
+| Get the safety linear index | `predict double safety_xb if e(sample), xb equation(eta_safety)` | `predict(fit, type = "link")$safety` |
+| Get the SE of the safety linear index | `predict double safety_se if e(sample), stdp equation(eta_safety)` | `predict(fit, type = "link", se.fit = TRUE)$se.fit$safety` |
+| Get SEs for expected shares at a new profile | `margins, at(pol=0 houseval=2 popdens=1) predict(outcome(safety))` | `predict(fit, newdata = data.frame(pol = "majority", houseval = 2, popdens = 1), se.fit = TRUE)` |
+| Inspect observation scores for all free coefficients | | `head(predict(fit, type = "score"))` |
+| Average the slope of house value across municipalities | `margins, dydx(houseval) predict(outcome(safety))` | `mfx <- effects(fit, varlist = "houseval", marg.type = "aveacr"); summary(mfx)` |
+| Evaluate that slope at one specified profile | `margins, dydx(houseval) at(pol=0 houseval=2 popdens=1) predict(outcome(safety))` | `summary(effects(fit, varlist = "houseval", at = data.frame(pol = "majority", houseval = 2, popdens = 1)))` |
+| Compare the minority and majority categories across the sample | `margins, dydx(pol) predict(outcome(safety))` | `summary(effects(fit, effect = "discrete", varlist = "pol", marg.type = "aveacr", endpoints = list(pol = c("majority", "minority"))))` |
+| Compare every pair of political categories over the sample | `margins pol, predict(outcome(safety)) pwcompare(effects)` | `withMarginaleffects(fit, marginaleffects::avg_comparisons, variables = list(pol = "pairwise"), wts = weights(fit))` |
+| Average slopes at two chosen house values | `margins, dydx(houseval) at(houseval=(1.5 2.5)) predict(outcome(safety))` | `grid.fx <- effects(fit, varlist = "houseval", marg.type = "aveacr", at = data.frame(houseval = c(1.5, 2.5)))` |
+| Plot the preceding safety slopes | `marginsplot` | `plot(c(1.5, 2.5), grid.fx$effects["safety", ], type = "b", xlab = "House value", ylab = "Safety share slope")` |
+| Average slopes separately within political groups | `margins, dydx(houseval) over(pol) predict(outcome(safety))` | `summary(effects(fit, varlist = "houseval", marg.type = "aveacr", by = "pol"))` |
+| Retain the joint covariance of effects across profiles and outcomes | `matrix list r(V)` after `margins` for the requested profile and outcome combination | `vcov(grid.fx)` |
+| Use Krinsky–Robb simulation for the effect SEs | | `summary(mfx, se = "KR1", R = 1000, seed = 42)` |
+| Bootstrap the coefficients by resampling observations | `bootstrap _b, reps(1000) rseed(42): fmlogit $bshares, eta(ib0.pol houseval popdens)` | `boot.fit <- fmlogit(f, data = d, boot = TRUE, R = 1000, seed = 42)` |
+| Show percentile bootstrap intervals for the coefficients | `estat bootstrap, percentile` | `summary(boot.fit, level = 0.95)` |
+| Reuse saved coefficient draws for effect intervals | | `summary(effects(boot.fit, varlist = "houseval", marg.type = "aveacr"))` |
+| Use 4 CPU cores for bootstrap refits | | `fmlogit(f, data = d, boot = TRUE, R = 1000, seed = 42, parallel = "snow", ncpus = 4)` |
+| Value and combine effects across the six shares | | `wtp(mfx, wtp.vec = c(0, 10, 4, 2, 6, 8))` |
+| Hand a coefficient table to another tool | `matrix list r(table)` after the coefficient display | `lmtest::coeftest(fit, df = Inf)` |
+| Render a coefficient table in an HTML report | | `knitr::kable(summary(fit)$coefficients, digits = 3)` |
+| Re-express a coefficient as a share ratio | `fmlogit, rpr` | `exp(coef(fit)["safety:houseval"])` |
+| Save the fit for later loading | `estimates save city_fit` | `saveRDS(fit, "city_fit.rds")` |
+
+The commands for clustering and weighting assume that `region` and `w` have been supplied and are aligned with the original rows. The example data supply neither a regional identifier nor a sampling weight.
+The Stata command asks the `ml` engine for robust SEs automatically. The expression `summary(fit, se = "HC0")` is the closest usual R workflow.
+Stata's bootstrap prefix changes the active results. R can hold both fits at once and reuse the saved refits.
+For clustered inference, it is the independent clusters that are re-sampled, not individual rows.
+
+
+# The citybudget results, step by step
+
+Out of 429 rows in the file, the model uses 392 complete rows, one per
+municipality. Buis's published command uses the two political indicators
+directly; the factor and the indicators give the same design. The Stata
+column below comes from his [published output](https://www.maartenbuis.nl/software/fmlogit.html).
+The R column is calculated when this vignette is built. 
+
+```{r citybudget-benchmark}
+safety <- summary(fit)$tables$safety
+safety.hc0 <- summary(fit, se = "HC0")$tables$safety
+benchmark <- data.frame(
+  Quantity = c("Municipalities", "Quasi-log-likelihood", "Safety intercept",
+               "Safety coefficient for minority-left government",
+               "Safety coefficient for house value",
+               "Robust SE for the minority-left coefficient"),
+  R = c(nobs(fit), as.numeric(logLik(fit)), safety["(Intercept)", "Estimate"],
+        safety["polminority", "Estimate"], safety["houseval", "Estimate"],
+        safety.hc0["polminority", "Std. Error"]),
+  Stata = c(392, -673.12025, 0.7489800, 0.1893638, -0.1400078, 0.0596067)
+)
+knitr::kable(benchmark, digits = 6)
+```
+
+The objectives and coefficient estimates agree closely. The last row
+uses R's unadjusted HC0 standard error for comparison. R's default HC1
+standard error for the same coefficient is `r sprintf("%.5f", safety["polminority", "Std. Error"])`.
+The historical Stata command reports a robust covariance; check the covariance convention before trying to match the standard errors.
+
+## Predict shares and compare two profiles
+
+Imagine two majority-left municipalities with the same population density
+of 1,000 residents per square kilometre and average house values of €150,000
+and €250,000. Supply those original covariates to `predict()`. The table displays the predicted shares as percentages of the budget.
+Each row adds to 100 apart from rounding.
+
+```{r citybudget-predictions}
+profiles <- data.frame(houseval = c(1.5, 2.5), popdens = 1, pol = "majority")
+shares <- predict(fit, newdata = profiles)
+knitr::kable(cbind(`House value (EUR 100,000)` = profiles$houseval, 100*shares), digits = 2)
+```
+
+To get both the change and its standard error, give `effects()` the two
+endpoints. The standard error uses the covariance between the predictions
+at those endpoints.
+
+```{r citybudget-contrast}
+house.change <- effects(fit, effect = "discrete", varlist = "houseval",
+                        at = list(pol = "majority", popdens = 1),
+                        endpoints = list(houseval = c(1.5, 2.5)))
+c(Change = 100*house.change$effects["safety", 1],
+  SE = 100*house.change$se["safety", 1])
+```
+
+The fitted safety share rises by about 3.08 percentage points.
+The predicted safety share itself can rise as the
+other shares change. This comparison describes an association between profiles.
+The [Stata command below](https://www.stata.com/manuals/rmarginscontrast.pdf)
+requests the same contrast for the safety outcome.
+
+```stata
+margins, at(houseval=(1.5 2.5) popdens=1 pol=0) ///
+    predict(outcome(safety)) contrast(atcontrast(r))
+```
+
+The formula keeps the profiles readable even with interactions. If the R
+model uses `houseval * pol + popdens`, the same profile changes also update
+the house-value-by-party columns. Stata users specify that interaction with
+`c.houseval##i.pol` in `eta()`.
+
+Categorical contrasts use level names. This next comparison sets every
+municipality's political category first to majority-left and then to no-left,
+keeps the other covariates at their observed values, and averages the
+differences over the estimation sample.
+
+```{r citybudget-party}
+party.change <- effects(fit, effect = "discrete", varlist = "pol", marg.type = "aveacr",
+                        endpoints = list(pol = c("majority", "no left")))
+round(100*party.change$effects, 2)
+```
+
+## Group averages and weights
+
+Here the question changes from a change between two predictions to a
+slope at each of two house values. Within each political group, set house value to
+€150,000 and then €250,000, keep each municipality's remaining covariates at
+their observed values, and average the corresponding slopes. Stata users
+can read `by = "pol"` as `over(pol)` in this example.
+
+```{r citybudget-groups}
+house.grid <- data.frame(houseval = c(1.5, 2.5), row.names = c("150,000", "250,000"))
+group.slopes <- effects(fit, varlist = "houseval", marg.type = "aveacr",
+                        at = house.grid, by = "pol")
+tab <- summary(group.slopes)$table
+knitr::kable(tab[tab$Outcome == "safety", c("Term", "Estimate", "Std. Error")],
+             digits = 4, row.names = FALSE)
+```
+
+```stata
+margins, dydx(houseval) at(houseval=(1.5 2.5)) over(pol) predict(outcome(safety))
+```
+
+The benchmark gives each municipality equal weight. To give larger budgets
+greater influence, use the observed total budget as a relative observation
+weight. The next fit uses the same complete rows. The fitted coefficients
+and the averaging within each political group both use those weights. This
+changes the question from how the typical municipality allocates its budget
+to how a budget euro is allocated across municipalities. These weights are
+an illustration of a different target, with no sampling design attached.
+
+```{r citybudget-weights}
+budget <- d[fit$row.no, ]
+fit.budget <- fmlogit(formula(fit), data = budget, weights = budget$tot)
+budget.slopes <- effects(fit.budget, varlist = "houseval", marg.type = "aveacr",
+                         at = house.grid, by = "pol")
+tab.budget <- summary(budget.slopes)$table
+knitr::kable(tab.budget[tab.budget$Outcome == "safety",
+                       c("Term", "Estimate", "Std. Error")], digits = 4, row.names = FALSE)
+```
+
+# Where the implementations differ
+
+**Baseline and arithmetic.** Both implementations start with the first outcome as the
+baseline. Stata’s `baseoutcome()` moves another outcome into that position.
+In R, put the desired outcome first on the left of the formula.
+Stata shows `_cons` last in each equation and
+R shows `(Intercept)` first. R also subtracts the largest linear index before
+exponentiating, which keeps the predicted shares calculable even when the
+unshifted exponentials would overflow. The [companion vignette](fmlogit-introduction.html) gives the
+model and its notation.
+
+**Shares and derivatives.** Both implementations use analytical scores and
+curvature for estimation. Stata’s command drops shares outside the unit
+interval and rows with sums outside 0.99 to 1.01. Its score evaluator treats
+the remaining rows as adding up to one. R rejects rows with non-finite
+components or zero totals, divides each valid row by its total, and warns
+if the adjustment exceeds the rounding tolerance of `1e-6` in the total.
+For `citybudget` these adjustments are about five parts in one hundred
+million at most.
+
+**Weights.** Stata accepts separate frequency and probability weight
+declarations. R takes a vector of relative observation weights. A frequency
+weight of five and a weight of five in R can give the same coefficient
+estimate, but five independent copies supply a different amount of
+information from one observation with five times the weight.
+Treat the probability weights with caution if the design includes strata or finite
+population corrections.
+
+**Robust and clustered inference.** Stata’s module requests robust
+inference from `ml`, with `cluster()` for one-way clustering. R offers
+analytical `HC0` and `HC1` for observations, or `CR0` and `CR1` for clusters.
+The defaults are `HC1` and `CR1` respectively. The zero variants omit the
+finite-sample adjustment. For a numerical comparison, carry over the same
+sample and cluster labels and compare the covariance matrices as well as the
+coefficients.
+
+# What the two commands can do
+
+## Estimation and data
+
+| Task | Stata | R | In practice |
+|:---|:---|:---|:---|
+| Fit shares jointly | Response variables before the comma | `cbind(...)` on the left of the formula, or pass separate share and covariate matrices | Both fit the whole allocation at once. |
+| Set the baseline | First outcome or `baseoutcome()` | First outcome in the formula or matrix | Match this choice when checking coefficients. |
+| Use factors and interactions | Factor-variable notation such as `i.pol##c.houseval` | `pol * houseval` | Both rebuild the design when a raw covariate changes. |
+| Use category labels | Encode string groups as numeric factors | Pass character or factor columns directly | R is more convenient when the source file contains labels. |
+| Restrict the sample | `if` and `in` | Subset the data first and subset any weights or cluster vector in the same way | The sample restriction is visible in both scripts. |
+| Fit separate models by group | `by:` | `split()` and `lapply()` | In R each group’s result remains available as an object. |
+| Inspect omitted rows | `e(sample)` | `fit$row.no` gives retained row indices | Check the sample before comparing results. |
+| Handle collinearity | The wrapper passes `collinear` to `ml` | R stops if the fitted design is rank-deficient | R asks you to resolve the redundancy before fitting. |
+| Check share totals | The wrapper drops invalid rows | Valid positive totals are normalised, with a warning for large adjustments | Check that the shares cover the intended whole. |
+| Declare a weight type | `fweight` or `pweight` | One relative weight vector | Stata’s implementation is richer. |
+| Choose starting coefficients | Share ratios by default, or `from()` and `init()` | The better of zero and pairwise fractional-logit starts, or `beta0` | R supplies starts that already use the covariates. |
+| Fit under linear coefficient restrictions | `constraints()` through `ml` | Linear restrictions can be tested after fitting | Stata’s implementation is richer for restricted fitting. |
+| Choose an evaluator or optimiser | `method()` selects the evaluator; `ml` controls optimisation | `method` selects the `maxLik` algorithm | Compare convergence and the objective, since these switches have different meanings. |
+
+## Inference and results
+
+| Task | Stata | R | In practice |
+|:---|:---|:---|:---|
+| Use robust standard errors | Requested by the module | `HC1` by default; `HC0` on request | R makes the finite-sample choice explicit. |
+| Cluster standard errors | `cluster()` | `cluster`, with `CR1` by default or `CR0` on request | Both use analytical one-way cluster covariance. |
+| Inspect cross-equation covariance | `e(V)` | `vcov(fit)` | Keep the off-diagonal blocks for comparisons across outcomes. |
+| Test all slopes | Wald test from `ml` | `summary(fit)$wald` | Read the degrees of freedom and check that the restriction covariance has full rank. |
+| Test or estimate a linear combination | `test` and `lincom` | `car::linearHypothesis()` or a contrast with `coef()` and `vcov()` | Both use the fitted joint covariance. |
+| Test or estimate nonlinear expressions | `testnl` and `nlcom` | `car::deltaMethod()` handles scalar expressions | Stata’s grouped command interface is richer. |
+| Obtain confidence limits | `level()` | `confint()` for normal Wald limits; a bootstrap summary gives percentile limits | Choose the interval that matches the inference method. |
+| Read relative-share ratios | `rpr` | `exp(coef(fit))` | Each exponentiated coefficient concerns the ratio of an outcome’s mean share to the baseline mean share. |
+| Store or replay estimated models | `estimates store` and replay | Give each fit a name, call `summary()` as needed, and optionally `saveRDS()` | Fit objects can be passed directly to other R functions. |
+| Reuse bootstrap refits | General-purpose `bootstrap` | `boot = TRUE` saves refits for summaries and later marginal effects | R can use the same coefficient draws for several questions. |
+| Get a model-fit criterion | Stored log pseudolikelihood | `logLik()` and `AIC()` based on the quasi-log-likelihood | Compare like samples and weight scales. Prefer Wald tests for restrictions. |
+
+## Predictions
+
+| Task | Stata | R | In practice |
+|:---|:---|:---|:---|
+| Predict all mean shares | `predict` with a stub and `pr` | `predict(fit)` or `fitted(fit)` | R returns a column for each outcome. |
+| Predict one share | `predict ..., pr outcome(safety)` | `predict(fit)$safety` | Choose the named column. |
+| Predict a linear index | `predict ..., xb equation(...)` | `predict(fit, type = "link")` | This is the log of a fitted share relative to the baseline share. |
+| Get index standard errors | `predict ..., stdp equation(...)` | `predict(fit, type = "link", se.fit = TRUE)` | The baseline index and its standard error are fixed at zero. |
+| Get share standard errors | Host post-estimation, for example `margins` | `predict(fit, se.fit = TRUE)` | R returns the mean shares and their standard errors together. |
+| Predict from a new set of covariates | Supply observations and use factor-variable notation in the fit | Pass raw `newdata` to a formula fit | Both can rebuild factor indicators and interactions. |
+| Get response residuals | Subtract fitted proportions from the observed shares | `residuals(fit)` | The residuals sum to zero across outcomes for each observation. |
+| Inspect observation scores | `scores` is advertised in the module help | `predict(fit, type = "score")` | R returns one weighted score column per free coefficient. |
+| Try a different coefficient matrix | Form the predictions separately | `predict(fit, newbeta = beta)` | R can compare scenarios with a supplied set of coefficients. |
+
+A coefficient score measures how one observation’s contribution to the
+quasi-log-likelihood changes as the coefficient moves. The intercept-score
+column for an equation also gives the score with respect to its linear
+index. Use the index-scale option when you want log share ratios and the
+response-scale option when you want shares.
+
+## Marginal effects and counterfactuals
+
+| Task | Stata | R | In practice |
+|:---|:---|:---|:---|
+| Evaluate at a reference profile | `margins, atmeans` or `at()` | `marg.type = "atmean"` and a named `at` profile | For R formula fits, omitted factors use their most common level by weight. State the profile when comparing. |
+| Average effects over observations | `margins, dydx()` | `marg.type = "aveacr"` | The effect is calculated first, then averaged. |
+| Change a factor | `margins, dydx(i.pol)` | `effect = "discrete"` with `varlist = "pol"` and named endpoints | R rebuilds all dependent design columns from the original category. |
+| Change a variable from minimum to maximum | Legacy `dfmlogit` or two explicit profiles | `effect = "discrete"`, using its default endpoints | Check the support on which the endpoints are based. |
+| Centre a unit or standard-deviation change | Legacy `dfmlogit`, or supply two profiles | Supply the two endpoints around the chosen centre | The same command works for any meaningful change. |
+| Override part of a profile | `at()` | Named entries in `at` | Unspecified values follow the evaluation rule you chose. |
+| Use a grid or split by group | `at()` or `over()` in `margins` | Several rows of `at`, `by`, or the `marginaleffects` adapter | R keeps the evaluations together for subsequent comparisons. |
+| Get analytical effect uncertainty | Host `margins` delta method | `summary(effects(fit))` uses the fit’s HC or CR covariance when there are no saved bootstrap refits | Both propagate coefficient uncertainty. |
+| Simulate effect uncertainty | General-purpose simulation or bootstrapping | `KR1` or saved bootstrap refits | The draws are shared across the requested effects. |
+| Request elasticities | `eyex()`, `dyex()` or `eydx()` | Use an external transformation or the optional `marginaleffects` framework where available | State the scale before comparing estimates. |
+| Keep individual effects | Use prediction and evaluation commands | `marg.list` from an average-effect calculation | R makes the individual effects easy to inspect and plot. |
+| Compare covariate effects across profiles and outcomes | Use posted margins and contrasts where available | `coef(mfx)` and `vcov(mfx)` | R returns the joint covariance in one object. |
+| Value a change in the allocation | Form a separate combination of estimated effects | `wtp(mfx, wtp.vec = values)` | R propagates the covariance into the valued effect. |
+
+R internally uses one evaluator for all these profiles and groups. Printing the
+effects shows the point estimates. The summary also shows standard errors,
+z statistics and p-values. R uses saved bootstrap refits by default when
+available and otherwise inherits the fit’s inference method. Pass `se`
+to `effects()` or `summary()` to select another method. For an HC or CR
+covariance, the delta method takes the difference between
+the prediction derivatives at each endpoint, then applies the same weights
+as for the point estimates.
+Because the effects share one coefficient covariance, one also gets
+a standard error for a difference between them. In a formula-based continuous effect, R differentiates the
+design with respect to the original covariate and uses the analytical
+derivative with respect to the coefficients.
+
+The scope of the comparison is conditional on the evaluation data and
+weights. In particular, a comparison of two groups in a fitted sample
+does not by itself incorporate uncertainty about the covariate
+distribution or a complex survey design.
+
+# Working with other R tools
+
+A fitted model is an ordinary R object. `coef()` names each estimated
+coefficient by outcome and regressor. `vcov()` uses the same order,
+`confint()` gives Wald limits, and `nobs()` and `weights()` describe the
+retained rows and observation weights. In a formula fit, R also keeps the design terms, factor levels,
+contrasts and original covariates. That is why the prediction and effects
+commands can take the same form of input as the estimating formula.
+
+`maxLik` does the optimisation with analytical scores and a Hessian.
+`fmlogit` keeps the estimates and the convergence diagnostics, and chooses
+the reported covariance separately. `logLik(fit)` extracts the maximised
+quasi-log-likelihood on the original weight scale. A printed optimiser
+result and a robust coefficient summary serve different purposes.
+
+**Wald comparisons.** A nested-model Wald test asks whether the
+coefficients set to zero by the smaller model can be treated as zero.
+For fractional multinomial logit, dropping a term usually imposes
+restrictions in every non-baseline equation. Use an explicit restriction
+matrix with `car::linearHypothesis()`, as above. A comparison through
+`lmtest::waldtest()` should use the same rows, weights, baseline and
+covariance convention, and count all the restrictions on the full model.
+The reference distribution also requires the covariance of the tested
+restrictions to have adequate rank.
+
+**Non-linear quantities.** A relative-share ratio such as `exp(beta)`
+is a smooth transformation, so its standard error can be approximated
+with the delta method. `car::deltaMethod()` can do this for a scalar
+coefficient expression. R’s prediction and effects methods carry
+covariance for their own derived quantities. Stata provides a general
+[multiple-expression interface](https://www.stata.com/manuals/rtestnl.pdf)
+through `nlcom`, `testnl` and `predictnl`.
+
+
+**Sandwich covariance.** `sandwich::estfun(fit)` gives weighted observation
+scores, and `sandwich::bread(fit)` gives inverse average curvature on
+the same scale. Thus `sandwich::sandwich(fit)` reproduces `HC0`. With
+clustered data, supply retained-row cluster IDs and use `type = "HC0"`
+and `cadjust = FALSE` in `sandwich::vcovCL()` to reproduce `CR0`. These
+settings deliberately leave out adjustment factors.
+
+**Margins through another package.** `withMarginaleffects()` lets
+`marginaleffects` use the fitted design and joint covariance for
+predictions, slopes and comparisons. Its `datagrid()` builds evaluation
+profiles, and its `group` column identifies the outcome in long output.
+Use explicit averaging weights when you want a weighted average, and
+match the covariate settings and endpoints when checking against
+`effects()`. For more information, read the
+[marginaleffects extension guide](https://marginaleffects.com/bonus/extensions.html).
+
+**Reading and exporting summaries.** `summary(fit)` resembles a generalised
+linear model summary. It shows the baseline, the standard error method, the
+coefficient estimates and their tests, share diagnostics and a joint Wald
+test. It also reports the optimiser’s convergence message and the time
+spent. Bootstrap summaries add the bootstrap mean and percentile limits.
+
+The printed table rounds for reading. `summary(fit)$coefficients` and
+`summary(mfx)$table` keep the numbers at full precision. Pass a table
+to `knitr::kable()` for a report or to `write.csv()` for a spreadsheet.
+In a publication table, keep the outcome names and say which covariance
+and sample the results use.
+
+| R function | What it gives you |
+|:---|:---|
+| `fmlogit()`, `initEst()` | The fitted joint model, or starting coefficients for a prepared design. |
+| `simulatedShares()` | Artificial Dirichlet or multinomial shares with known coefficients for teaching or checking a workflow. |
+| `coef()`, `vcov()`, `confint()` | The estimates, their joint covariance, and normal Wald intervals. |
+| `nobs()`, `weights()`, `logLik()` | The retained row count, original relative observation weights and quasi-log-likelihood. |
+| `fitted()`, `residuals()`, `predict()` | In-sample mean shares and residuals, or predictions and their uncertainty. |
+| `effects()` | Slopes or discrete contrasts, evaluation settings and a joint covariance across outcomes and profiles. |
+| `wtp()` | A weighted sum of share effects and its uncertainty, in the units of the supplied values. |
+| `summary()` and `print()` | Numeric results for further work and compact console tables for reading. |
+| `plot()` | Base R plots for individual or valued effects. `plot.show = FALSE` returns the data without drawing. |
+
+## Details worth remembering
+
+- For a formula fit, pass raw, named covariates to `predict()`. For a matrix
+  fit or with `design = TRUE`, supply the encoded columns in fitted order.
+  The latter interface matches by position. The prediction method has
+  specific arguments for the scale and SEs, so pass those by name.
+- Use named arguments for weights, clusters, covariance choice and optimiser
+  settings when translating an old command. Check the baseline and the
+  retained rows before comparing output.
+- A fitted-model plot displays one standard error on either side of the
+  estimate when `se = TRUE`. For an explicit simulation seed or interval,
+  calculate the effects first.
+- Examine any share-renormalisation warning. A row with positive total can
+  be normalised even when the discrepancy is much larger than rounding.
+  Check that all spending categories were included before interpreting the fit.
+
+## Future work outside this vignette
+
+`emmeans` is another way to organise reference grids and contrasts in R.
+A separate adapter would need to define an outcome-specific basis and
+carry the full covariance through the joint share transformation. The
+current examples use `effects()` and `marginaleffects` for this work.
+[Extending emmeans](https://rvlenth.github.io/emmeans/reference/extending-emmeans.html)
+
+# Conclusion
+
+Choose R if you want to **switch between adjusted and unadjusted robust
+SEs on the same fit**, **reuse one set of bootstrap refits for new effects**,
+or **value a change in the allocation and get its standard error in one call**.
+R’s `fmlogit` does all three directly. Once the `citybudget` fit agrees,
+you can use the same commands on your own shares.
+
+# Appendix: The nine files in the Stata distribution
+
+The SSC/RePEc record links to the module, its documentation and the example
+data. When reading the source, start with `fmlogit_ex.ado` for a runnable
+example and `fmlogit.ado` for the estimator’s options.
+[SSC/RePEc download index](https://ideas.repec.org/c/boc/bocode/s456976.html)
+
+| File | What it does |
+|:---|:---|
+| `fmlogit.ado` | Reads the command, selects the estimation sample and passes the model to Stata’s ML engine. |
+| `fmlogit.hlp` | Describes the estimator and its options. |
+| `fmlogit_lf.ado` | Computes observation-level quasi-log-likelihood contributions. |
+| `fmlogit_d2.ado` | Supplies the objective, analytical score and curvature. |
+| `fmlogit_p.ado` | Provides proportion and linear-index predictions and dispatches prediction options. |
+| `dfmlogit.ado` | Implements the historical effects display. It directs Stata 11 and later users to `margins`. |
+| `fmlogit_postestimation.hlp` | Documents prediction and lists the host post-estimation commands. |
+| `citybudget.dta` | Contains the Dutch municipal budget example. |
+| `fmlogit_ex.ado` | Creates the political factor, fits the model and calls `margins` for each outcome. |
