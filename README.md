@@ -9,39 +9,30 @@
 
 **Fractional multinomial logit for shares that add up to one.**
 
-The `fmlogit` package estimates how covariates relate to the division of a
-total among several categories. It provides fitted shares, marginal and
-discrete effects, robust inference, and simple plots.
+The `fmlogit` package estimates how covariates relate to the division of a total among several categories.
+It provides fitted shares, marginal and discrete effects, robust inference, and simple plots.
 
-The main methodological reference is
-[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006). Also,
-[Wulff’s guide](https://doi.org/10.1177/1094428114560024)
-to interpreting multinomial logit results
-explains why predicted outcomes and partial effects are useful alongside
-coefficient tables.
+The main methodological reference is [Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006).
+Also, [Wulff’s guide](https://doi.org/10.1177/1094428114560024) to interpreting multinomial logit results explains why predicted outcomes and partial effects are useful alongside coefficient tables.
 
 ## What is the fractional multinomial logit model?
 
-Many outcomes describe how a resource is divided: a household’s spending
-across goods, a portfolio across asset classes, or a day across activities.
-Each observation contains several shares, each between zero and one, which
-together sum to one. A person may divide time among several activities on
-the same day, giving shares such as 0.5, 0.3, and 0.2.
+Many outcomes describe how a resource is divided: a household’s spending across goods, a portfolio across asset classes, or a day across activities.
+Each observation contains several shares, each between zero and one, which together sum to one.
+A person may divide time among several activities on the same day, giving shares such as 0.5, 0.3, and 0.2.
 
-The model describes the **conditional mean** of each share: the average
-allocation among observations with given covariate values. For observation
-`i` and category `j` in a system of `J` categories, the mean function is
+The model describes the **conditional mean** of each share: the average allocation among observations with given covariate values.
+For observation `i` and category `j` in a system of `J` categories, the mean function is
 
 $$
 p_{ij} = E(y_{ij} \mid x_i) = \frac{\exp(x_i' \beta_j)}{\sum_{h=1}^{J} \exp(x_i' \beta_h)},
 \qquad \beta_1 = 0.
 $$
 
-Here `x_i` contains the covariates and an intercept. All categories enter the
-same denominator, which makes their fitted shares add up to one. The first
-category is the reference, or baseline; its coefficients are set to zero
-to identify the model. Its fitted share and partial effects are still
-estimated and can be substantial.
+Here `x_i` contains the covariates and an intercept.
+All categories enter the same denominator, which makes their fitted shares add up to one.
+The first category is the reference, or baseline; its coefficients are set to zero to identify the model.
+Its fitted share and partial effects are still estimated and can be substantial.
 
 The same notation is used throughout the package:
 
@@ -57,22 +48,18 @@ The same notation is used throughout the package:
 | `weights` | The `N` non-negative relative observation weights, such as counts or survey weights. |
 | `cluster`, `n.clusters` | `N` cluster identifiers and the number of positive-weight clusters, when clustering is requested. |
 
-Mullahy writes the mean share as ξ and uses the last outcome as the
-baseline. Here `p` denotes the same mean, and `eta` denotes the linear
-index. Changing the baseline changes the coefficient representation,
-while fitted shares and partial effects remain the same.
+Mullahy writes the mean share as ξ and uses the last outcome as the baseline.
+Here `p` denotes the same mean, and `eta` denotes the linear index.
+Changing the baseline changes the coefficient representation, while fitted shares and partial effects remain the same.
 
-Observed shares may be exactly zero or one. They may be used directly,
-without replacing zeros by small positive numbers or taking logarithms of
-the observed shares. For finite coefficients, fitted conditional means are
-strictly within the unit interval. Allowing observed zeros does not mean
-the model estimates the probability that a share is exactly zero.
+Observed shares may be exactly zero or one.
+They may be used directly, without replacing zeros by small positive numbers or taking logarithms of the observed shares.
+For finite coefficients, fitted conditional means are strictly within the unit interval.
+Allowing observed zeros does not mean the model estimates the probability that a share is exactly zero.
 
-The model follows the fractional-response approach of Papke and Wooldridge,
-extended to a system of shares by Mullahy. It specifies conditional means
-without requiring a complete distribution for the shares. Its consistency
-still relies on a correctly specified mean function and the usual
-identification and sampling conditions.
+The model follows the fractional-response approach of Papke and Wooldridge, extended to a system of shares by Mullahy.
+It specifies conditional means without requiring a complete distribution for the shares.
+Its consistency still relies on a correctly specified mean function and the usual identification and sampling conditions.
 
 ## How to install fmlogit
 
@@ -86,12 +73,9 @@ library(fmlogit)
 
 ## A small example: simulating clustered data
 
-The following example generates shares for three activities, with a
-continuous income index and an urbanisation factor taking values 0, 1, and 2
-with equal probability. Simulated counts provide a convenient way to construct
-the example shares; the estimator also accepts shares without an underlying
-count denominator. There are 100 observations in 20 independent clusters of
-5 observations each, with 25 multinomial trials per observation. 
+The following example generates shares for three activities, with a continuous income index and an urbanisation factor taking values 0, 1, and 2 with equal probability.
+Simulated counts provide a convenient way to construct the example shares; the estimator also accepts shares without an underlying count denominator.
+There are 100 observations in 20 independent clusters of 5 observations each, with 25 multinomial trials per observation.
 Urbanisation level 0 is the reference category for this covariate.
 
 ```r
@@ -123,45 +107,35 @@ y <- cbind(home = a, travel = b - a, other = 1 - b)
 ```
 
 The rows of `y` are observations and its columns are outcome shares.
-The rows of `x` describe the same observations. Here `home` is the
-baseline because it is the first column of `y`.
-The illustrative weights are independently drawn from a uniform distribution
-between 1 and 5 and increased by the numeric value of `urban`.
-In a survey application, supply the appropriate sampling
-weights for the population you wish to describe.
+The rows of `x` describe the same observations.
+Here `home` is the baseline because it is the first column of `y`.
+The illustrative weights are independently drawn from a uniform distribution between 1 and 5 and increased by the numeric value of `urban`.
+In a survey application, supply the appropriate sampling weights for the population you wish to describe.
 
-The covariates are deliberately generated with little within-cluster variation
-to illustrate the importance of cluster-robust inference. Income is the sum
-of independent cluster-specific and observation-specific chi-squared variables
-with 3.8 and 0.2 degrees of freedom, respectively. Its marginal distribution
-remains chi-squared with four degrees of freedom, but its within-cluster
-correlation is 0.95. Urbanisation is constant within each cluster.
+The covariates are deliberately generated with little within-cluster variation to illustrate the importance of cluster-robust inference.
+Income is the sum of independent cluster-specific and observation-specific chi-squared variables with 3.8 and 0.2 degrees of freedom, respectively.
+Its marginal distribution remains chi-squared with four degrees of freedom, but its within-cluster correlation is 0.95.
+Urbanisation is constant within each cluster.
 
-The latent normal variables used to generate multinomial draws have
-within-cluster correlation 0.98. Applying the standard normal CDF gives
-marginally uniform draws; allocating them using the cumulative probabilities
-in `p` preserves the exact conditional mean $E(y_{ij} \mid x_i) = p_{ij}$.
-Similar covariate profiles and strongly correlated share residuals generate
-similar score vectors within clusters. Treating these observations as
-independent can therefore substantially underestimate coefficient uncertainty.
+The latent normal variables used to generate multinomial draws have within-cluster correlation 0.98.
+Applying the standard normal CDF gives marginally uniform draws; allocating them using the cumulative probabilities in `p` preserves the exact conditional mean $E(y_{ij} \mid x_i) = p_{ij}$.
+Similar covariate profiles and strongly correlated share residuals generate similar score vectors within clusters.
+Treating these observations as independent can therefore substantially underestimate coefficient uncertainty.
 The cluster-robust covariance estimator accounts for their dependence.
 
 ## Estimation
 
 Fit the model using the default optimiser and the simulated observation weights.
-Put the share columns on the left of the formula with `cbind()` and the
-covariates on the right. The first share, `home`, is the baseline.
-Supply a base data frame or matrix as `data`. For tibbles and data.tables,
-use `as.data.frame()` first.
+Put the share columns on the left of the formula with `cbind()` and the covariates on the right.
+The first share, `home`, is the baseline.
+Supply a base data frame or matrix as `data`.
+For tibbles and data.tables, use `as.data.frame()` first.
 The examples use the defaults: HC1 without clusters and CR1 with clusters.
 All examples below use the same simulated data unless stated otherwise.
-Printing `fit` shows a `Call` pseudo formula for the processed design,
-including `(Intercept)` and the expanded factor columns, followed by numeric
-coefficients for every outcome. An asterisk marks the baseline outcome,
-whose coefficients are fixed at zero.
-`summary(fit)` prints a numeric coefficient table labelled by non-baseline outcome
-and covariate, with the selected standard errors, z statistics, two-sided
-normal p-values, and significance symbols. The fixed baseline is not tested.
+Printing `fit` shows a `Call` pseudo formula for the processed design, including `(Intercept)` and the expanded factor columns, followed by numeric coefficients for every outcome.
+An asterisk marks the baseline outcome, whose coefficients are fixed at zero.
+`summary(fit)` prints a numeric coefficient table labelled by non-baseline outcome and covariate, with the selected standard errors, z statistics, two-sided normal p-values, and significance symbols.
+The fixed baseline is not tested.
 
 ```r
 d <- data.frame(y, x)
@@ -244,34 +218,23 @@ head(fitted(fit))
 6 0.3010097 0.05544282 0.6435475
 ```
 
-The summary compares observed and fitted mean shares, reports response-scale
-RMSE, and describes observations at zero and one for each outcome. These
-weighted, in-sample diagnostics follow Mullahy's emphasis on assessing fit
-on the response scale; they are neither cross-validation results nor formal
-specification tests. Null and residual deviances use relative weights
-normalised to mean one among retained positive-weight observations, so they
-are unchanged by rescaling all weights. Their degrees of freedom count
-`J - 1` response dimensions per retained positive-weight row under an
-independence convention. They are descriptive and do not adjust for
-clustering. AIC is calculated as `-2*likelihood + 2*K*(J-1)`, using the
-original weighted quasi-log-likelihood. It is a numeric descriptive criterion
-and changes when the input weights are rescaled; it does not arise from a
-full distributional likelihood. Use `AIC(fit)` to extract the value,
-`AIC(fit, k = ...)` to change the penalty per free coefficient, or supply
-several fitted models to obtain a comparison table. Comparisons require
-the same response, observations, and weight scale.
+The summary compares observed and fitted mean shares, reports response-scale RMSE, and describes observations at zero and one for each outcome.
+These weighted, in-sample diagnostics follow Mullahy's emphasis on assessing fit on the response scale; they are neither cross-validation results nor formal specification tests.
+Null and residual deviances use relative weights normalised to mean one among retained positive-weight observations, so they are unchanged by rescaling all weights.
+Their degrees of freedom count `J - 1` response dimensions per retained positive-weight row under an independence convention.
+They are descriptive and do not adjust for clustering.
+AIC is calculated as `-2*likelihood + 2*K*(J-1)`, using the original weighted quasi-log-likelihood.
+It is a numeric descriptive criterion and changes when the input weights are rescaled; it does not arise from a full distributional likelihood.
+Use `AIC(fit)` to extract the value, `AIC(fit, k = ...)` to change the penalty per free coefficient, or supply several fitted models to obtain a comparison table.
+Comparisons require the same response, observations, and weight scale.
 
-The returned summary keeps a stacked numeric coefficient table in
-`$coefficients` and a list of numeric Wald tables by outcome in `$tables`.
-The stored numbers retain full precision. The fit also saves the actual
-function call in `$call`, the processed pseudo formula in `$formula.text`,
-and the `maxLik` method, iteration count, convergence code and message in
-`$optimiser`.
+The returned summary keeps a stacked numeric coefficient table in `$coefficients` and a list of numeric Wald tables by outcome in `$tables`.
+The stored numbers retain full precision.
+The fit also saves the actual function call in `$call`, the processed pseudo formula in `$formula.text`, and the `maxLik` method, iteration count, convergence code and message in `$optimiser`.
 
 ## Inference
 
-Compare heteroskedasticity-robust HC1 standard errors with cluster-robust
-CR1 standard errors for the simulated clusters.
+Compare heteroskedasticity-robust HC1 standard errors with cluster-robust CR1 standard errors for the simulated clusters.
 
 ```r
 fit.cluster <- fmlogit(y, x, weights = weights, cluster = cluster)
@@ -318,19 +281,17 @@ other:urban1       0.1308 0.2601 1.9885
 other:urban2       0.1952 0.4002 2.0503
 ```
 
-Clustering changes the estimated covariance matrix, not the coefficient
-estimates. The ratio column shows how the standard errors change when
-within-cluster dependence is taken into account. Cluster-robust SEs need
-not be larger for every coefficient. With only 20 clusters, asymptotic
-Wald inference should be interpreted with caution. The post-estimation
-examples below use the cluster-robust fit.
+Clustering changes the estimated covariance matrix, not the coefficient estimates.
+The ratio column shows how the standard errors change when within-cluster dependence is taken into account.
+Cluster-robust SEs need not be larger for every coefficient.
+With only 20 clusters, asymptotic Wald inference should be interpreted with caution.
+The post-estimation examples below use the cluster-robust fit.
 
 ### Wald tests, contrasts and tables with other R packages
 
 `coef()` returns the free coefficients in the order of `vcov()`.
-`nobs()` counts retained rows, including those with zero weight, and
-`weights()` returns their original weights. `confint()` uses the fit's
-stored covariance for normal Wald intervals.
+`nobs()` counts retained rows, including those with zero weight, and `weights()` returns their original weights.
+`confint()` uses the fit's stored covariance for normal Wald intervals.
 
 ```r
 coef(fit)
@@ -350,11 +311,9 @@ travel:(Intercept)      travel:income      travel:urban1      travel:urban2
 travel:income -0.6317875 -0.4468661
 ```
 
-With `lmtest` and `car` installed, use `df = Inf` for normal Wald tests
-and `test = "Chisq"` for asymptotic contrasts. The examples below compare
-the same weighted estimates under HC1 and CR1.
-[coeftest documentation](https://cran.r-project.org/web/packages/lmtest/refman/lmtest.html#coeftest) ·
-[linearHypothesis documentation](https://cran.r-project.org/web/packages/car/refman/car.html#linearHypothesis)
+With `lmtest` and `car` installed, use `df = Inf` for normal Wald tests and `test = "Chisq"` for asymptotic contrasts.
+The examples below compare the same weighted estimates under HC1 and CR1.
+[coeftest documentation](https://cran.r-project.org/web/packages/lmtest/refman/lmtest.html#coeftest) · [linearHypothesis documentation](https://cran.r-project.org/web/packages/car/refman/car.html#linearHypothesis)
 
 ```r
 models <- list(weighted = fit, clustered = fit.cluster)
@@ -433,9 +392,8 @@ Model 2: "(home*, travel, other) ~ (Intercept) + income + urban1 + urban2"
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 ```
 
-Both tools accept a covariance supplied through `vcov.`. A singular
-coefficient covariance still permits a contrast whose own covariance is
-invertible, such as a single difference with positive variance.
+Both tools accept a covariance supplied through `vcov.`.
+A singular coefficient covariance still permits a contrast whose own covariance is invertible, such as a single difference with positive variance.
 
 ```r
 print(data.frame(
@@ -462,16 +420,13 @@ other:urban2         -1.135 0.1952 0.4001
 
 ### 1. Integration with the R workflow
 
-Estimation, prediction, summaries of effects, and plots can form part of the
-same R analysis. Standard methods such as `coef()`, `vcov()`, `confint()`,
-`fitted()`, and `predict()` provide access to the results.
-Plots use base R graphics and can return their underlying data for further
-analysis.
+Estimation, prediction, summaries of effects, and plots can form part of the same R analysis.
+Standard methods such as `coef()`, `vcov()`, `confint()`, `fitted()`, and `predict()` provide access to the results.
+Plots use base R graphics and can return their underlying data for further analysis.
 
-Use `at` to set the evaluation profiles and `by` to compute separate averages
-for each group. Here we evaluate the marginal effect of income at two income
-levels within each urbanisation group. Each group uses its own normalised
-observation weights.
+Use `at` to set the evaluation profiles and `by` to compute separate averages for each group.
+Here we evaluate the marginal effect of income at two income levels within each urbanisation group.
+Each group uses its own normalised observation weights.
 
 ```r
 income.profiles <- data.frame(income = c(2, 6), row.names = c("low", "high"))
@@ -507,9 +462,8 @@ Standard errors: delta method (CR1; 20 clusters)
  income @ high / 1   other   0.1230    0.01370    8.99  < 2e-16
 ```
 
-With `marginaleffects` (version 1.0.0 or later), use a counterfactual grid that
-repeats the retained observations at each income level. The group labels
-and observation weights travel with the rows.
+With `marginaleffects` (version 1.0.0 or later), use a counterfactual grid that repeats the retained observations at each income level.
+The group labels and observation weights travel with the rows.
 
 ```r
 grid.data <- as.data.frame(fit.cluster$x[, -1L, drop = FALSE])
@@ -551,97 +505,79 @@ Comparison: dY/dX
 
 ### 2. Post-estimation on the share scale
 
-A coefficient table describes parameters for relative shares. Partial effects
-express those parameters as changes in expected shares, which are often
-easier to interpret. You can select the covariates of interest, distinguish
-derivatives from discrete changes, evaluate effects at a chosen profile,
-or average them over the observed sample.
+A coefficient table describes parameters for relative shares.
+Partial effects express those parameters as changes in expected shares, which are often easier to interpret.
+You can select the covariates of interest, distinguish derivatives from discrete changes, evaluate effects at a chosen profile, or average them over the observed sample.
 
-Uncertainty in these effects can be assessed by simulating the coefficients
-jointly. The resulting summaries give effect estimates, standard errors,
-z statistics, and p-values. Plotting individual effects can also reveal
-variation that a single average conceals.
+Uncertainty in these effects can be assessed by simulating the coefficients jointly.
+The resulting summaries give effect estimates, standard errors, z statistics, and p-values.
+Plotting individual effects can also reveal variation that a single average conceals.
 
 ### 3. Estimation flexibility
 
-The covariate input can be a matrix or a data frame. Data-frame factors and
-character variables are converted to design columns during fitting.
-An intercept is added as the first design column, and supplied constant
-columns are removed. Other redundant columns cause a rank-deficiency
-error, so the design must still identify the model.
+The covariate input can be a matrix or a data frame.
+Data-frame factors and character variables are converted to design columns during fitting.
+An intercept is added as the first design column, and supplied constant columns are removed.
+Other redundant columns cause a rank-deficiency error, so the design must still identify the model.
 
-Optional non-negative observation weights enter estimation, its robust
-covariance calculation, and the mean profiles and average effects used
-after fitting. Optimisation is handled by `maxLik`, with several methods
-available.
+Optional non-negative observation weights enter estimation, its robust covariance calculation, and the mean profiles and average effects used after fitting.
+Optimisation is handled by `maxLik`, with several methods available.
 
 ### 4. Aggregates with user-supplied values
 
 Sometimes a change in allocation is useful to express as a weighted total.
-For example, categories may have different costs, returns, or external
-valuations. The `wtp()` function multiplies their share effects by values
-you supply and adds the results. The interpretation and units depend on
-those supplied values. Their standard errors retain covariance between
-the outcome effects being combined.
+For example, categories may have different costs, returns, or external valuations.
+The `wtp()` function multiplies their share effects by values you supply and adds the results.
+The interpretation and units depend on those supplied values.
+Their standard errors retain covariance between the outcome effects being combined.
 
 ## How does the estimator work?
 
 ### Step 1. Specify the joint conditional means
 
-The logit mean function respects both the unit-interval bounds and the
-requirement that shares add up to one. Estimating separate fractional-logit
-equations for each category would not generally impose that common total.
+The logit mean function respects both the unit-interval bounds and the requirement that shares add up to one.
+Estimating separate fractional-logit equations for each category would not generally impose that common total.
 
-The estimation objective sums each observed share multiplied by the log
-of its fitted share, over categories and observations. Observation weights
-multiply these contributions when supplied. This is a multinomial
-**quasi-log-likelihood**: the observed shares enter where a categorical
-multinomial logit model would use zero-or-one outcome indicators.
+The estimation objective sums each observed share multiplied by the log of its fitted share, over categories and observations.
+Observation weights multiply these contributions when supplied.
+This is a multinomial **quasi-log-likelihood**: the observed shares enter where a categorical multinomial logit model would use zero-or-one outcome indicators.
 
-Consequently, fitting the model does not require the observed allocation
-to be a single categorical choice. It also does not require shares to be
-independent of one another. Their adding-up constraint already links them.
+Consequently, fitting the model does not require the observed allocation to be a single categorical choice.
+It also does not require shares to be independent of one another.
+Their adding-up constraint already links them.
 
 ### Step 2. Maximise the quasi-log-likelihood
 
-Pairwise fractional-logit fits against the baseline supply starting values;
-zero coefficients are used if they give a better initial objective. The
-estimator then optimises the full joint objective. With `J` outcomes and `K`
-design columns including the intercept, there are `(J - 1) * K` free
-coefficients.
+Pairwise fractional-logit fits against the baseline supply starting values; zero coefficients are used if they give a better initial objective.
+The estimator then optimises the full joint objective.
+With `J` outcomes and `K` design columns including the intercept, there are `(J - 1) * K` free coefficients.
 
-The default optimiser is `"NR"`. Other supported `maxLik` methods,
-such as `"BFGS"`, `"BHHH"` or `"CG"`, can be selected through `method`.
+The default optimiser is `"NR"`.
+Other supported `maxLik` methods, such as `"BFGS"`, `"BHHH"` or `"CG"`, can be selected through `method`.
 Inspect `fit$convergence` and `fit$conv.code` when assessing the result.
-Computing time depends on sample size, the number of coefficients, scaling,
-and convergence; no general timing guarantee is possible.
+Computing time depends on sample size, the number of coefficients, scaling, and convergence; no general timing guarantee is possible.
 
-`fit$timings` stores elapsed optimisation and bootstrap seconds at full
-precision (without data preparation, starting values, and analytical covariance calculations).
-These are wall-clock times, so parallel bootstrap timing
-measures elapsed work rather than adding the CPU time of every worker.
+`fit$timings` stores elapsed optimisation and bootstrap seconds at full precision (without data preparation, starting values, and analytical covariance calculations).
+These are wall-clock times, so parallel bootstrap timing measures elapsed work rather than adding the CPU time of every worker.
 
 ### Step 3. Compute robust standard errors
 
-The HC1 sandwich covariance uses observation-level scores and the weighted
-Hessian for the full joint coefficient vector. This retains covariance between
-coefficients for different outcomes, which matters for joint inference.
+The HC1 sandwich covariance uses observation-level scores and the weighted Hessian for the full joint coefficient vector.
+This retains covariance between coefficients for different outcomes, which matters for joint inference.
 
-For observations grouped into independent clusters, supply one identifier
-per original observation through `cluster`. In the simulated example, each 5
-successive observations belong to one sampling unit. The `fit.cluster` object
-above was fitted using these identifiers:
+For observations grouped into independent clusters, supply one identifier per original observation through `cluster`.
+In the simulated example, each 5 successive observations belong to one sampling unit.
+The `fit.cluster` object above was fitted using these identifiers:
 
 ```r
 head(cluster, 20)  # 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 4 4 4 4 4
 fit.cluster$n.clusters  # 20
 ```
 
-The weighted joint scores are summed within each cluster before their
-outer products are taken. With $H$ denoting the weighted negative Hessian
-and $B$ the sum of score outer products, the covariance is $cH^{-1}BH^{-1}$.
-HC1 uses observation scores; CR1 uses cluster score sums. Their finite-sample
-multipliers are
+The weighted joint scores are summed within each cluster before their outer products are taken.
+With $H$ denoting the weighted negative Hessian and $B$ the sum of score outer products, the covariance is $cH^{-1}BH^{-1}$.
+HC1 uses observation scores; CR1 uses cluster score sums.
+Their finite-sample multipliers are
 
 $$
 c_{HC1}=\frac{N}{N-d}, \qquad
@@ -649,84 +585,61 @@ c_{CR1}=\frac{G}{G-1}\frac{N-1}{N-d}.
 $$
 
 At least two clusters must contain positive-weight observations.
-`fit.cluster$cluster` records the retained identifiers, and
-`fit.cluster$n.clusters` gives their cluster count. With one observation per
-cluster, CR1 reduces to HC1. Wald tables use normal z tests.
+`fit.cluster$cluster` records the retained identifiers, and `fit.cluster$n.clusters` gives their cluster count.
+With one observation per cluster, CR1 reduces to HC1.
+Wald tables use normal z tests.
 
-Here $N$ counts retained observations with positive weights, $G$ counts
-clusters containing them, and $d=K(J-1)$ counts all free coefficients,
-including each estimated intercept and excluding the fixed baseline.
-[Cameron and Miller (2015)](https://doi.org/10.3368/jhr.50.2.317),
-equation (12), give the CR1 factor for OLS. Their $K$ is the total number
-of estimated parameters (p. 351); it is called $d$ here because the package
-uses $K$ for design columns. We apply the same factor to the joint
-quasi-likelihood sandwich. The corrections require $N>d$ and do not make
-inference exact with few clusters.
+Here $N$ counts retained observations with positive weights, $G$ counts clusters containing them, and $d=K(J-1)$ counts all free coefficients, including each estimated intercept and excluding the fixed baseline.
+[Cameron and Miller (2015)](https://doi.org/10.3368/jhr.50.2.317), equation (12), give the CR1 factor for OLS.
+Their $K$ is the total number of estimated parameters (p. 351); it is called $d$ here because the package uses $K$ for design columns.
+We apply the same factor to the joint quasi-likelihood sandwich.
+The corrections require $N>d$ and do not make inference exact with few clusters.
 
-The Hessian uses each observation's weight once, while the score outer
-products use its square. Multiplying every weight by the same positive
-constant leaves the estimates and either covariance unchanged. These are
-relative observation weights, rather than counts of replicated records.
-The optimiser uses weights scaled to mean one, so their absolute units
-do not alter its step sizes. Stored weights and the reported
-quasi-log-likelihood retain the input scale.
+The Hessian uses each observation's weight once, while the score outer products use its square.
+Multiplying every weight by the same positive constant leaves the estimates and either covariance unchanged.
+These are relative observation weights, rather than counts of replicated records.
+The optimiser uses weights scaled to mean one, so their absolute units do not alter its step sizes.
+Stored weights and the reported quasi-log-likelihood retain the input scale.
 
-Mullahy explains why ordinary multinomial-logit inverse-Hessian standard
-errors are generally unsuitable for fractional shares. Shares can be less
-variable than categorical outcomes with the same conditional means, so
-robust standard errors need not be larger than conventional ones.
+Mullahy explains why ordinary multinomial-logit inverse-Hessian standard errors are generally unsuitable for fractional shares.
+Shares can be less variable than categorical outcomes with the same conditional means, so robust standard errors need not be larger than conventional ones.
 
-Use `vcov(fit)` to obtain the full joint covariance matrix. The sandwich
-calculation allows the conditional variance to differ from the nominal
-multinomial variance, while the conditional-mean specification remains
-an important assumption.
+Use `vcov(fit)` to obtain the full joint covariance matrix.
+The sandwich calculation allows the conditional variance to differ from the nominal multinomial variance, while the conditional-mean specification remains an important assumption.
 
 ## How do the post-estimation commands work?
 
 ### Reading coefficients
 
-For a covariate entering linearly, its coefficient for a non-baseline
-category describes the change per unit in the log ratio of that category’s
-expected share to the baseline category’s expected share. The intercept
-gives this log ratio when the other design columns are zero. These
-coefficients do not directly give percentage-point changes in shares.
+For a covariate entering linearly, its coefficient for a non-baseline category describes the change per unit in the log ratio of that category’s expected share to the baseline category’s expected share.
+The intercept gives this log ratio when the other design columns are zero.
+These coefficients do not directly give percentage-point changes in shares.
 
-In particular, a positive coefficient does not guarantee a positive
-marginal effect on that category’s expected share. Other categories also
-respond to the covariate and enter the common denominator. Coefficient
-tests are useful for hypotheses about these relative-share parameters;
-hypotheses about share changes require inference for the corresponding
-partial effects.
+In particular, a positive coefficient does not guarantee a positive marginal effect on that category’s expected share.
+Other categories also respond to the covariate and enter the common denominator.
+Coefficient tests are useful for hypotheses about these relative-share parameters; hypotheses about share changes require inference for the corresponding partial effects.
 
-Changing the reference category changes the coefficient representation,
-while fitted shares and their partial effects are invariant to that
-normalisation.
+Changing the reference category changes the coefficient representation, while fitted shares and their partial effects are invariant to that normalisation.
 
 ### Marginal and discrete effects
 
-For a continuous design variable, the marginal effect is the local slope
-of the fitted share:
+For a continuous design variable, the marginal effect is the local slope of the fitted share:
 
 $$
 \frac{\partial p_{ij}}{\partial x_{ik}}
 = p_{ij}\left(\beta_{jk} - \sum_{h=1}^{J} p_{ih}\beta_{hk}\right).
 $$
 
-The formula shows why the effect depends on the whole model and the
-covariate profile, rather than on one coefficient alone. An effect of
-`0.02` means a local increase of two percentage points per unit of the
-covariate. It is a slope; a large finite change may have a different
-average slope.
+The formula shows why the effect depends on the whole model and the covariate profile, rather than on one coefficient alone.
+An effect of `0.02` means a local increase of two percentage points per unit of the covariate.
+It is a slope; a large finite change may have a different average slope.
 
-A **discrete effect** compares fitted shares at two covariate values. The
-package changes the selected design column from its minimum to its
-maximum among observations with positive weight, while holding other
-columns fixed. For a zero-or-one variable with both values represented
-at positive weight, this is the change from zero to one.
+A **discrete effect** compares fitted shares at two covariate values.
+The package changes the selected design column from its minimum to its maximum among observations with positive weight, while holding other columns fixed.
+For a zero-or-one variable with both values represented at positive weight, this is the change from zero to one.
 
-For either kind of effect, the changes across all outcome categories sum
-to zero. A gain in one share must be offset by losses elsewhere in the
-allocation.
+For either kind of effect, the changes across all outcome categories sum to zero.
+A gain in one share must be offset by losses elsewhere in the allocation.
 
 ### Effects at the mean and average effects
 
@@ -737,27 +650,22 @@ Two summaries answer different questions:
 | `marg.type = "atmean"` | Use the weighted mean design profile, replacing the selected column by its endpoints for a discrete effect. | The effect at one reference profile. |
 | `marg.type = "aveacr"` | Evaluate effects for each retained observation, then average using the fitted model's observation weights. | The average effect for the distribution represented by those weights. |
 
-With normalised weights $\alpha_i = w_i / \sum_h w_h$, average effects
-are $\sum_i \alpha_i m_{ijk}$, where $m_{ijk}$ is an individual effect.
+With normalised weights $\alpha_i = w_i / \sum_h w_h$, average effects are $\sum_i \alpha_i m_{ijk}$, where $m_{ijk}$ is an individual effect.
 The default reference profile is $\bar x_w = \sum_i \alpha_i x_i$.
-Equal weights give the usual arithmetic means. Zero-weight observations
-do not contribute to these summaries or determine automatic endpoints.
-This weighted averaging follows Mullahy's Appendix 1; whether the result
-represents a population depends on the meaning and validity of the weights.
+Equal weights give the usual arithmetic means.
+Zero-weight observations do not contribute to these summaries or determine automatic endpoints.
+This weighted averaging follows Mullahy's Appendix 1; whether the result represents a population depends on the meaning and validity of the weights.
 
-The default is `"atmean"`. In a nonlinear model, the effect at the mean
-generally differs from the mean of the effects. A mean profile can also
-contain fractional values of binary variables and need not describe an
-actual observation. Wulff discusses why both summaries can be informative
-and why either can hide important variation.
+The default is `"atmean"`.
+In a nonlinear model, the effect at the mean generally differs from the mean of the effects.
+A mean profile can also contain fractional values of binary variables and need not describe an actual observation.
+Wulff discusses why both summaries can be informative and why either can hide important variation.
 
-Use `print(margins)` for the effect estimates and `summary(margins)` for
-a table with standard errors, z statistics and p-values. The summary describes
-how the effects were evaluated and reports the inference method. It gives the
-covariate values for effects at a profile and the endpoints for discrete changes.
+Use `print(margins)` for the effect estimates and `summary(margins)` for a table with standard errors, z statistics and p-values.
+The summary describes how the effects were evaluated and reports the inference method.
+It gives the covariate values for effects at a profile and the endpoints for discrete changes.
 
-For example, calculate average marginal effects of the income index and
-average discrete changes in the urban factor (from 0 to 2 and from 1 to 2).
+For example, calculate average marginal effects of the income index and average discrete changes in the urban factor (from 0 to 2 and from 1 to 2).
 First, calculate the continuous marginal effects with cluster-robust inference:
 
 ```r
@@ -781,15 +689,11 @@ Standard errors: Krinsky-Robb KR1 (50 draws; CR1 coefficient covariance; 20 clus
 Optimisation took 0.29 seconds, Krinsky-Robb simulation with 50 draws took 0.58 seconds
 ```
 
-The returned summary keeps the unrounded long table in `$table`, with
-`Term` and `Outcome` identifying each row. `$tables` retains the numeric
-results by covariate, while `$at` and `$contrasts` retain the reference
-profile and change endpoints where relevant.
+The returned summary keeps the unrounded long table in `$table`, with `Term` and `Outcome` identifying each row.
+`$tables` retains the numeric results by covariate, while `$at` and `$contrasts` retain the reference profile and change endpoints where relevant.
 
-For the three-level factor, predict shares for every observation at each
-urbanisation level, keeping its income fixed. Change both dummy indicators
-together so that each counterfactual profile represents a valid category,
-then take the weighted average of the differences in predicted shares.
+For the three-level factor, predict shares for every observation at each urbanisation level, keeping its income fixed.
+Change both dummy indicators together so that each counterfactual profile represents a valid category, then take the weighted average of the differences in predicted shares.
 
 ```r
 p.urban <- lapply(0:2, function(k) predict(fit.cluster, newdata = data.frame(
@@ -807,14 +711,11 @@ travel  0.1491 -0.0239
 other  -0.2060 -0.0552
 ```
 
-These are weighted average discrete effects across the same observations,
-not differences between the observed means of the urban groups. They are
-point estimates only: standard errors for these joint factor contrasts
-require the joint covariance. With the matrix fit used here,
-`effects.fmlogit()` changes one design column at a time. A formula fit
-can change the original factor directly and calculate its standard error.
-For example, the following valid single-column change compares levels 0
-and 2 at income 4, with `urban1` fixed at zero:
+These are weighted average discrete effects across the same observations, not differences between the observed means of the urban groups.
+They are point estimates only: standard errors for these joint factor contrasts require the joint covariance.
+With the matrix fit used here, `effects.fmlogit()` changes one design column at a time.
+A formula fit can change the original factor directly and calculate its standard error.
+For example, the following valid single-column change compares levels 0 and 2 at income 4, with `urban1` fixed at zero:
 
 ```r
 # Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
@@ -851,19 +752,16 @@ travel -0.08051844
 other   0.14498924
 ```
 
-The values in `at` must follow the order of the non-intercept columns of
-`fit.cluster$x`. An explicit profile is used as supplied; it is not averaged
-again. For multi-level factors or interactions, a change in one design
-column may not represent a valid change in the original variable. Use
-valid covariate profiles and update all related design columns when
-constructing such comparisons. When differentiating a raw variable that
-also enters through powers or interactions, account for those terms.
+The values in `at` must follow the order of the non-intercept columns of `fit.cluster$x`.
+An explicit profile is used as supplied; it is not averaged again.
+For multi-level factors or interactions, a change in one design column may not represent a valid change in the original variable.
+Use valid covariate profiles and update all related design columns when constructing such comparisons.
+When differentiating a raw variable that also enters through powers or interactions, account for those terms.
 
 ### Predictions
 
-Predictions describe expected share levels; marginal effects describe
-their slopes. Looking at both helps avoid confusing a large share with a
-large effect, or a declining positive slope with a declining share.
+Predictions describe expected share levels; marginal effects describe their slopes.
+Looking at both helps avoid confusing a large share with a large effect, or a declining positive slope with a declining share.
 
 ```r
 newdata <- data.frame(income = c(2, 6), urban1 = c(0, 0), urban2 = c(0, 1))
@@ -890,14 +788,12 @@ head(residuals(fit.cluster))
 6 -0.14104977 -0.01543880  0.1564886
 ```
 
-For the matrix fit above, supply the numeric design columns in model order,
-excluding the intercept. The two indicators represent urbanisation levels 0
-and 2.
+For the matrix fit above, supply the numeric design columns in model order, excluding the intercept.
+The two indicators represent urbanisation levels 0 and 2.
 
-With a formula fit, supply the original covariates. For an observation at
-urbanisation level 1, moving income from 2 to 6 changes both income and its
-interaction with that level. Predictions and discrete effects rebuild both
-columns from the formula, using the same fitted coefficients.
+With a formula fit, supply the original covariates.
+For an observation at urbanisation level 1, moving income from 2 to 6 changes both income and its interaction with that level.
+Predictions and discrete effects rebuild both columns from the formula, using the same fitted coefficients.
 
 ```r
 fit.interaction <- fmlogit(cbind(home, travel, other) ~ income*urban,
@@ -910,10 +806,8 @@ effects.fmlogit(fit.interaction, effect = "discrete", varlist = "income",
 
 ### Plotting
 
-Following Wulff’s emphasis on graphical interpretation, inspect how
-effects vary across observations or meaningful covariate values. The
-margins plot uses the observation-level matrices saved by
-`marg.type = "aveacr"`:
+Following Wulff’s emphasis on graphical interpretation, inspect how effects vary across observations or meaningful covariate values.
+The margins plot uses the observation-level matrices saved by `marg.type = "aveacr"`:
 
 ```r
 png("man/figures/average-marginal-effects.png", 600, 450, type = "cairo")
@@ -936,22 +830,17 @@ head(plot.data$effects)
 6 -0.08154867   -0.04491695    0.1264656
 ```
 
-Both plot methods return axis values, an effect matrix, an optional SE
-matrix, and grouping information. Observation-level margins plots have
-no individual SEs: the SEs in `ame` describe its average effects. Lines
-through effects at chosen profiles and plots of individual effects also
-answer different questions; choose the display to match the question.
-Automatic profile curves use the weighted means for the other covariates
-and a grid spanning the positive-weight observations. Fitted shares,
-residuals, individual effects, and plotted points remain observation-level
-values; the package does not multiply them by their observation weights.
+Both plot methods return axis values, an effect matrix, an optional SE matrix, and grouping information.
+Observation-level margins plots have no individual SEs: the SEs in `ame` describe its average effects.
+Lines through effects at chosen profiles and plots of individual effects also answer different questions; choose the display to match the question.
+Automatic profile curves use the weighted means for the other covariates and a grid spanning the positive-weight observations.
+Fitted shares, residuals, individual effects, and plotted points remain observation-level values; the package does not multiply them by their observation weights.
 
 ### Standard errors for partial effects
 
 `effects()` always computes the joint covariance of the requested effects.
-When `se` is omitted or `NULL`, it uses saved bootstrap refits if available
-and otherwise inherits the fit's inference method. The usual HC1 and CR1
-fits give analytical delta-method standard errors.
+When `se` is omitted or `NULL`, it uses saved bootstrap refits if available and otherwise inherits the fit's inference method.
+The usual HC1 and CR1 fits give analytical delta-method standard errors.
 
 ```r
 ame.delta <- effects(fit, marg.type = "aveacr", varlist = "income")
@@ -997,15 +886,13 @@ Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’
 <truncated>
 ```
 
-For effects, the available methods are `"HC1"`, `"CR1"`, `"KR1"`,
-`"boot"`, and the unadjusted `"HC0"`, `"CR0"` and `"KR0"`. Choose the method
-in `effects()` or override it in `summary()` without changing the saved effects.
+For effects, the available methods are `"HC1"`, `"CR1"`, `"KR1"`, `"boot"`, and the unadjusted `"HC0"`, `"CR0"` and `"KR0"`.
+Choose the method in `effects()` or override it in `summary()` without changing the saved effects.
 Replacement cluster identifiers can follow either the original or retained rows.
 
-To save a single bootstrap for coefficient and effect inference, use
-`boot = TRUE` in the initial fit. `summary(fit.boot)` and `effects(fit.boot)`
-reuse the saved refits by default. Use `se = "boot"` in `fmlogit()` to make
-`vcov(fit.boot)` return the bootstrap covariance as well.
+To save a single bootstrap for coefficient and effect inference, use `boot = TRUE` in the initial fit.
+`summary(fit.boot)` and `effects(fit.boot)` reuse the saved refits by default.
+Use `se = "boot"` in `fmlogit()` to make `vcov(fit.boot)` return the bootstrap covariance as well.
 
 ```r
 # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
@@ -1055,26 +942,20 @@ Standard errors: bootstrap (10 successful refits; 20 clusters)
 Optimisation took 0.09 seconds, bootstrapping 10 replications took 0.77 seconds
 ```
 
-The pairs bootstrap draws complete observations with replacement: all
-outcome shares, covariate values and the original weight travel together.
-Each row is equally likely to be drawn. With cluster identifiers, we draw
-whole clusters with equal probability and retain every row within each
-sampled cluster. We refit the coefficients on each resample, using the
-sampled rows and their weights. The weights do not determine the
-probability of drawing a row or cluster.
+The pairs bootstrap draws complete observations with replacement: all outcome shares, covariate values and the original weight travel together.
+Each row is equally likely to be drawn.
+With cluster identifiers, we draw whole clusters with equal probability and retain every row within each sampled cluster.
+We refit the coefficients on each resample, using the sampled rows and their weights.
+The weights do not determine the probability of drawing a row or cluster.
 
-For average partial effects (`marg.type = "aveacr"`), we then return to the
-original retained observations. Each coefficient refit is used to calculate
-effects at those original covariate values, and we average them using the
-original normalised weights. We do not average over the resampled rows.
-For `"atmean"`, every refit is evaluated at the same original mean profile
-or explicit `at` profile. The profiles and discrete-change endpoints are
-not recomputed from each resample.
+For average partial effects (`marg.type = "aveacr"`), we then return to the original retained observations.
+Each coefficient refit is used to calculate effects at those original covariate values, and we average them using the original normalised weights.
+We do not average over the resampled rows.
+For `"atmean"`, every refit is evaluated at the same original mean profile or explicit `at` profile.
+The profiles and discrete-change endpoints are not recomputed from each resample.
 
-[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006) distinguishes three
-approaches to bootstrap inference for average partial effects in Appendix 1,
-pp. 95--96. All three resample observations and refit the coefficients; they
-differ in how each refit's effects are averaged:
+[Mullahy (2015)](https://doi.org/10.1515/jem-2012-0006) distinguishes three approaches to bootstrap inference for average partial effects in Appendix 1, pp. 95--96.
+All three resample observations and refit the coefficients; they differ in how each refit's effects are averaged:
 
 | Approach | Covariate values used for averaging | Averaging weights |
 |:---|:---|:---|
@@ -1082,53 +963,37 @@ differ in how each refit's effects are averaged:
 | (b) | Original rows | Equal |
 | (c) | Original rows | Original weights |
 
-The package follows the evaluation convention of **(b)** with equal
-weights and **(c)** with unequal weights. Mullahy's Tables 4 and 7 use
-**(c)**. In this package, supplied weights also enter coefficient
-estimation and bootstrap refitting; his application describes survey
-weights for APE averaging. Thus the fixed evaluation convention agrees,
-while the use of weights in estimation is a separate modelling choice.
-Approach **(a)** also allows the empirical covariate distribution to vary;
-that additional source of uncertainty is not included here.
+The package follows the evaluation convention of **(b)** with equal weights and **(c)** with unequal weights.
+Mullahy's Tables 4 and 7 use **(c)**.
+In this package, supplied weights also enter coefficient estimation and bootstrap refitting; his application describes survey weights for APE averaging.
+Thus the fixed evaluation convention agrees, while the use of weights in estimation is a separate modelling choice.
+Approach **(a)** also allows the empirical covariate distribution to vary; that additional source of uncertainty is not included here.
 
-Coefficient SEs use the sample covariance of successful refits; effect SEs
-use the sample covariance of their effects on the original evaluation data.
+Coefficient SEs use the sample covariance of successful refits; effect SEs use the sample covariance of their effects on the original evaluation data.
 Failed or non-convergent refits are omitted with a warning; at least two must succeed.
-`fit.boot$bootstrap` saves successful `estimates`, a logical `success`
-vector for all attempts, the resampling `units`, and the native `boot`
-object in `result`. Its final `result$t` column records convergence codes;
-`boot::boot.array(fit.boot$bootstrap$result, indices = TRUE)` recovers sampled unit indices.
-Effects reuse all successful saved coefficients regardless of their `R`
-argument, so repeated summaries need no new optimisation.
+`fit.boot$bootstrap` saves successful `estimates`, a logical `success` vector for all attempts, the resampling `units`, and the native `boot` object in `result`.
+Its final `result$t` column records convergence codes; `boot::boot.array(fit.boot$bootstrap$result, indices = TRUE)` recovers sampled unit indices.
+Effects reuse all successful saved coefficients regardless of their `R` argument, so repeated summaries need no new optimisation.
 
-Bootstrap summary tables give the original estimate, the bootstrap mean,
-bootstrap SE, z statistic and p-value, followed by Efron percentile
-confidence limits. At the default `level = 0.95`, these are the 2.5th and
-97.5th percentiles of the successful bootstrap estimates. Change `level`
-in `summary()` to request another confidence level. The bootstrap mean is
-shown separately from the original point estimate. Means, SEs and quantiles
-give equal weight to successful replications; the estimation and averaging
-weights have already entered each replicate's calculation. Bootstrap
-tables default to four significant digits and show significance stars only
-when requested. The numeric results retain full precision.
+Bootstrap summary tables give the original estimate, the bootstrap mean, bootstrap SE, z statistic and p-value, followed by Efron percentile confidence limits.
+At the default `level = 0.95`, these are the 2.5th and 97.5th percentiles of the successful bootstrap estimates.
+Change `level` in `summary()` to request another confidence level.
+The bootstrap mean is shown separately from the original point estimate.
+Means, SEs and quantiles give equal weight to successful replications; the estimation and averaging weights have already entered each replicate's calculation.
+Bootstrap tables default to four significant digits and show significance stars only when requested.
+The numeric results retain full precision.
 
-The expanded numeric results are in `summary(fit.boot)$coefficients`
-for coefficients and `summary(ame.boot)$table` for margins. For a valued
-aggregate, pass bootstrap margins to `wtp()` and extract
-`summary(result)$table`.
-The `$tables` field and `"tables"` attribute retain the original numeric
-estimates, SEs and Wald tests.
+The expanded numeric results are in `summary(fit.boot)$coefficients` for coefficients and `summary(ame.boot)$table` for margins.
+For a valued aggregate, pass bootstrap margins to `wtp()` and extract `summary(result)$table`.
+The `$tables` field and `"tables"` attribute retain the original numeric estimates, SEs and Wald tests.
 
-`fit.boot$bootstrap$elapsed` retains the time spent generating and fitting
-the bootstrap samples. Reusing these refits preserves their original time.
-Bootstrap margins save their effect draws in `$bootstrap.estimates` and
-add the time spent evaluating those draws to the bootstrap timing. Changes
-to the summary's confidence level or printing precision reuse the saved
-draws without resampling.
+`fit.boot$bootstrap$elapsed` retains the time spent generating and fitting the bootstrap samples.
+Reusing these refits preserves their original time.
+Bootstrap margins save their effect draws in `$bootstrap.estimates` and add the time spent evaluating those draws to the bootstrap timing.
+Changes to the summary's confidence level or printing precision reuse the saved draws without resampling.
 
-The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus
-`ncpus` and an optional `cl` for snow workers, as in `boot::boot()`. For
-example, use two processes and display percentage progress as follows:
+The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus `ncpus` and an optional `cl` for snow workers, as in `boot::boot()`.
+For example, use two processes and display percentage progress as follows:
 
 ```r
 # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
@@ -1139,66 +1004,51 @@ fit.boot2 <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
 
 Snow workers also work on Windows; multicore operation is unavailable there.
 These controls also apply when effects or summaries first request a bootstrap.
-Progress defaults to `interactive()`; use `progress = TRUE` in scripts or
-`progress = FALSE` to suppress the bars. Refitting percentages count attempted
-replications, including failures. Parallel bars advance after batches complete
-in the main process. Saved refits are reused without new optimisation;
-calculating bootstrap effects from them can display a separate evaluation bar.
+Progress defaults to `interactive()`; use `progress = TRUE` in scripts or `progress = FALSE` to suppress the bars.
+Refitting percentages count attempted replications, including failures.
+Parallel bars advance after batches complete in the main process.
+Saved refits are reused without new optimisation; calculating bootstrap effects from them can display a separate evaluation bar.
 Supplying only `progress` leaves the summary's default inference in place.
 
-The first partial-effect examples select the simulation-based **Krinsky–Robb
-method** explicitly with `se = "KR1"`. It draws the entire non-baseline
-coefficient vector from an estimated joint normal distribution with the HC1
-or CR1 covariance, then recomputes the requested effects for each draw using
-the same fixed observation weights.
-The ordinary sample standard deviation across these equally likely draws
-is the SE. Observation weights apply within each effect calculation;
-they are not weights for the simulation draws.
+The first partial-effect examples select the simulation-based **Krinsky–Robb method** explicitly with `se = "KR1"`.
+It draws the entire non-baseline coefficient vector from an estimated joint normal distribution with the HC1 or CR1 covariance, then recomputes the requested effects for each draw using the same fixed observation weights.
+The ordinary sample standard deviation across these equally likely draws is the SE.
+Observation weights apply within each effect calculation; they are not weights for the simulation draws.
 
-Krinsky--Robb simulation is timed separately, including the coefficient
-draws, effect evaluations and sample covariance. The effects object's
-`$timings` retains the fitted model's optimisation and bootstrap times and
-adds its simulation time. Summaries report these on one line to two
-decimal places. A `wtp` result inherits these times from its input margins.
+Krinsky--Robb simulation is timed separately, including the coefficient draws, effect evaluations and sample covariance.
+The effects object's `$timings` retains the fitted model's optimisation and bootstrap times and adds its simulation time.
+Summaries report these on one line to two decimal places.
+A `wtp` result inherits these times from its input margins.
 
-The fitted model supplies the HC or CR family, unless explicit cluster
-identifiers request CR. For a fit using bootstrap inference, cluster
-identifiers select CR1 and their absence selects HC1. KR1 uses the
-corresponding analytical covariance. The examples above use CR1.
-All valid positive semi-definite matrices use their principal symmetric
-square root, avoiding arbitrary eigenvector signs or bases. Using the
-same construction throughout also avoids switching methods near
-singularity. Small numerical differences between platforms may remain.
+The fitted model supplies the HC or CR family, unless explicit cluster identifiers request CR.
+For a fit using bootstrap inference, cluster identifiers select CR1 and their absence selects HC1.
+KR1 uses the corresponding analytical covariance.
+The examples above use CR1.
+All valid positive semi-definite matrices use their principal symmetric square root, avoiding arbitrary eigenvector signs or bases.
+Using the same construction throughout also avoids switching methods near singularity.
+Small numerical differences between platforms may remain.
 
 All three methods preserve covariance across outcomes and covariates.
-`ame$cov.list` stores a `J`-by-`J` covariance matrix of the outcome effects
-for each selected covariate, and
-`ame$weights` retains the observation weights used for averaging.
+`ame$cov.list` stores a `J`-by-`J` covariance matrix of the outcome effects for each selected covariate, and `ame$weights` retains the observation weights used for averaging.
 
-These effect SEs describe coefficient uncertainty while holding the
-evaluation covariates and averaging weights, or the chosen reference
-profile, fixed. They do not describe the spread of individual effects across the sample. They
-use normal Wald tests. For bootstrap or Krinsky--Robb simulation, set a seed
-for reproducibility and increase `R` if Monte Carlo variation is appreciable.
-The default is `seed = 1`, so these simulations are
-reproducible without changing the caller's random-number generator state.
+These effect SEs describe coefficient uncertainty while holding the evaluation covariates and averaging weights, or the chosen reference profile, fixed.
+They do not describe the spread of individual effects across the sample.
+They use normal Wald tests.
+For bootstrap or Krinsky--Robb simulation, set a seed for reproducibility and increase `R` if Monte Carlo variation is appreciable.
+The default is `seed = 1`, so these simulations are reproducible without changing the caller's random-number generator state.
 Use `seed = NULL` to control the simulation externally with `set.seed()`.
 
-The reported z statistics divide each effect estimate by its selected
-SE; p-values use the standard normal distribution. Approximate 95% Wald
-intervals can be formed as the estimate plus or minus 1.96 SEs. Bootstrap
-summaries also report percentile intervals from the saved draws. Their z
-statistics and p-values remain normal Wald tests based on the original
-estimate and bootstrap SE; they are not calculated from bootstrap tail
-counts. Wulff uses the delta method in his examples. Mullahy's Tables 4
-and 7 report Hansen C2 bootstrap confidence intervals, which use a
-different construction from the percentile intervals reported here.
+The reported z statistics divide each effect estimate by its selected SE; p-values use the standard normal distribution.
+Approximate 95% Wald intervals can be formed as the estimate plus or minus 1.96 SEs.
+Bootstrap summaries also report percentile intervals from the saved draws.
+Their z statistics and p-values remain normal Wald tests based on the original estimate and bootstrap SE; they are not calculated from bootstrap tail counts.
+Wulff uses the delta method in his examples.
+Mullahy's Tables 4 and 7 report Hansen C2 bootstrap confidence intervals, which use a different construction from the percentile intervals reported here.
 
 ### Weighted aggregates of effects
 
-Interpret `wtp()` as an aggregate of share changes valued by the user. For
-example, assign external values of 0, 10, and 5 to the three categories
-and combine the average marginal effects of income:
+Interpret `wtp()` as an aggregate of share changes valued by the user.
+For example, assign external values of 0, 10, and 5 to the three categories and combine the average marginal effects of income:
 
 ```r
 values <- c(home = 0, travel = 10, other = 5)
@@ -1237,37 +1087,27 @@ dev.off()
 
 ![Combined marginal effects of income](man/figures/weighted-aggregate.png)
 
-Printing `valued_change`, or its summary, uses the same compact style as
-marginal effects, with one row per covariate. The explanation identifies an
-effect on the valued aggregate, and the display shows the supplied outcome
-values, evaluation profile or discrete contrast where relevant, and the SE
-method. The original numeric results are in `$wtp`, and the unrounded
-summary table is in `summary(valued_change)$table`.
+Printing `valued_change`, or its summary, uses the same compact style as marginal effects, with one row per covariate.
+The explanation identifies an effect on the valued aggregate, and the display shows the supplied outcome values, evaluation profile or discrete contrast where relevant, and the SE method.
+The original numeric results are in `$wtp`, and the unrounded summary table is in `summary(valued_change)$table`.
 
-Values are used in outcome-column order. The aggregate estimates describe
-changes measured on the supplied value scale, and `wtp.obs` contains the
-observation-level changes when requested from average effects.
-Observation weights have already entered the average effects; the supplied
-category values are a separate aggregation across outcomes. The aggregate
-plot shows how the marginal effect of income varies over its observed range,
-with the other design columns held at their weighted means. Its bars extend
-one standard error in each direction. With a factor, its weighted mean
-indicators describe a synthetic reference profile rather than an actual
-category.
+Values are used in outcome-column order.
+The aggregate estimates describe changes measured on the supplied value scale, and `wtp.obs` contains the observation-level changes when requested from average effects.
+Observation weights have already entered the average effects; the supplied category values are a separate aggregation across outcomes.
+The aggregate plot shows how the marginal effect of income varies over its observed range, with the other design columns held at their weighted means.
+Its bars extend one standard error in each direction.
+With a factor, its weighted mean indicators describe a synthetic reference profile rather than an actual category.
 
-`wtp()` uses the joint outcome covariance from the selected inference
-method. For values $v$ and effect covariance $C_k$, the aggregate variance
-is $v'C_kv$. Optional plot bars use the same
-calculation. This retains the covariance required by the adding-up
-constraint. If all categories have the same value, reallocating shares
-changes neither the total value nor its estimated uncertainty, apart
-from numerical rounding.
+`wtp()` uses the joint outcome covariance from the selected inference method.
+For values $v$ and effect covariance $C_k$, the aggregate variance is $v'C_kv$.
+Optional plot bars use the same calculation.
+This retains the covariance required by the adding-up constraint.
+If all categories have the same value, reallocating shares changes neither the total value nor its estimated uncertainty, apart from numerical rounding.
 
 ## Additional utilities
 
-For an independent simulation with automatically generated coefficients and
-covariates, `simulatedShares()` produces both Dirichlet and multinomial
-shares with the same conditional means. Here `K` includes the intercept.
+For an independent simulation with automatically generated coefficients and covariates, `simulatedShares()` produces both Dirichlet and multinomial shares with the same conditional means.
+Here `K` includes the intercept.
 
 ```r
 sim <- simulatedShares(N = 100, J = 3, K = 3)
@@ -1275,10 +1115,8 @@ summary(fmlogit(sim$y.dirichlet, sim$x))
 summary(fmlogit(sim$y.multinom, sim$x))
 ```
 
-Starting values are computed automatically by `fmlogit()`. If you want to
-inspect the pairwise fractional-logit starting values separately or supply
-your own via `beta0`, use `initEst()` with a design matrix including the
-intercept:
+Starting values are computed automatically by `fmlogit()`.
+If you want to inspect the pairwise fractional-logit starting values separately or supply your own via `beta0`, use `initEst()` with a design matrix including the intercept:
 
 ```r
 beta0 <- initEst(y, model.matrix(~ income + urban, x), weights = weights)
@@ -1294,66 +1132,50 @@ travel:(Intercept)      travel:income      travel:urban1      travel:urban2
 
 ## Practical concerns
 
-**Prepare a meaningful share system.** Supply all mutually exclusive and
-exhaustive categories on a zero-to-one scale, with each row summing to one.
-Convert percentages before fitting. Shares based on a total of zero are
-undefined; decisions about excluding those observations affect the
-population to which results apply. Ye and Pendyala’s time-use application
-and Mullahy’s portfolio example illustrate why defining the total and the
-categories matters.
-All row-total discrepancies are re-normalised to one;
-discrepancies above `1e-6` produce a warning.
-Invalid share values are rejected. `initEst()` follows the same rule.
+**Prepare a meaningful share system.**
+Supply all mutually exclusive and exhaustive categories on a zero-to-one scale, with each row summing to one.
+Convert percentages before fitting.
+Shares based on a total of zero are undefined; decisions about excluding those observations affect the population to which results apply.
+Ye and Pendyala’s time-use application and Mullahy’s portfolio example illustrate why defining the total and the categories matters.
+All row-total discrepancies are re-normalised to one; discrepancies above `1e-6` produce a warning.
+Invalid share values are rejected.
+`initEst()` follows the same rule.
 
-**Check the estimation sample and design.** Rows with missing responses
-or covariates, and missing identifiers when `cluster` is supplied, are
-removed together. Weights and cluster identifiers follow the same rows.
+**Check the estimation sample and design.**
+Rows with missing responses or covariates, and missing identifiers when `cluster` is supplied, are removed together.
+Weights and cluster identifiers follow the same rows.
 `fit$row.no` records the retained original positions.
-Consider rescaling covariates when their numerical scales differ greatly,
-and investigate redundant columns or poorly identified outcomes when
-optimisation or covariance estimation fails.
+Consider rescaling covariates when their numerical scales differ greatly, and investigate redundant columns or poorly identified outcomes when optimisation or covariance estimation fails.
 
-**Use weights consistently.** The optional `weights` argument
-supplies relative observation weights that are retained after fitting and
-inherited by average effects, default mean profiles, and profile plots.
-Multiplying all weights by a common positive constant changes none of
-these summaries. Appropriate survey weights can make the represented
-distribution differ from the unweighted sample; arbitrary weights do not by
-themselves establish a population interpretation.
+**Use weights consistently.**
+The optional `weights` argument supplies relative observation weights that are retained after fitting and inherited by average effects, default mean profiles, and profile plots.
+Multiplying all weights by a common positive constant changes none of these summaries.
+Appropriate survey weights can make the represented distribution differ from the unweighted sample; arbitrary weights do not by themselves establish a population interpretation.
 
-**Assess the mean specification and the sampling assumptions.** Robust
-SEs do not repair a poorly specified conditional mean. Logit imposes a
-particular relationship between relative shares and the covariates, and
-sample averages can conceal heterogeneous effects. Examine predictions
-and effects over meaningful profiles, avoiding combinations with little
-support in the data. Conditional associations acquire a causal
-interpretation only with an appropriate research design and assumptions.
+**Assess the mean specification and the sampling assumptions.**
+Robust SEs do not repair a poorly specified conditional mean.
+Logit imposes a particular relationship between relative shares and the covariates, and sample averages can conceal heterogeneous effects.
+Examine predictions and effects over meaningful profiles, avoiding combinations with little support in the data.
+Conditional associations acquire a causal interpretation only with an appropriate research design and assumptions.
 
-**Match the model to the question.** A model for expected allocation does
-not describe the entire distribution of allocations or separately model
-the decision to participate in an activity. Ramalho, Ramalho, and
-Murteira discuss cases where a separate participation and allocation
-model can be useful. Standard beta and Dirichlet models offer other
-approaches, usually with stronger distributional assumptions and, in
-their basic forms, restrictions on boundary observations. Those models,
-two-part specifications, and the tests of model specification discussed
-in the cited papers are not implemented here.
+**Match the model to the question.**
+A model for expected allocation does not describe the entire distribution of allocations or separately model the decision to participate in an activity.
+Ramalho, Ramalho, and Murteira discuss cases where a separate participation and allocation model can be useful.
+Standard beta and Dirichlet models offer other approaches, usually with stronger distributional assumptions and, in their basic forms, restrictions on boundary observations.
+Those models, two-part specifications, and the tests of model specification discussed in the cited papers are not implemented here.
 
-**Use appropriate inference for dependent observations.** The default
-sandwich estimator treats observations as independent. Use `cluster`
-when dependence may occur within groups, such as repeated observations
-on the same unit; the groups must be independent of one another.
-Observation weights alone do not specify this grouping. The cluster
-option does not account for survey strata or finite-population corrections.
-Population-average effects may also require accounting for uncertainty in
-the covariate distribution; the calculations here hold the evaluation data fixed.
-Ordinary likelihood-ratio procedures for fully specified probability
-models should not be applied automatically to the quasi-likelihood.
+**Use appropriate inference for dependent observations.**
+The default sandwich estimator treats observations as independent.
+Use `cluster` when dependence may occur within groups, such as repeated observations on the same unit; the groups must be independent of one another.
+Observation weights alone do not specify this grouping.
+The cluster option does not account for survey strata or finite-population corrections.
+Population-average effects may also require accounting for uncertainty in the covariate distribution; the calculations here hold the evaluation data fixed.
+Ordinary likelihood-ratio procedures for fully specified probability models should not be applied automatically to the quasi-likelihood.
 
-**Update older scripts explicitly.** Use lowercase `x`; the former `X`
-argument is accepted as a deprecated alias and issues a warning. Supplying
-both is an error. See [NEWS.md](NEWS.md) for other changes to arguments and
-stored results.
+**Update older scripts explicitly.**
+Use lowercase `x`; the former `X` argument is accepted as a deprecated alias and issues a warning.
+Supplying both is an error.
+See [NEWS.md](NEWS.md) for other changes to arguments and stored results.
 
 ## References
 
@@ -1361,42 +1183,36 @@ stored results.
   [A practitioner's guide to cluster-robust inference](https://doi.org/10.3368/jhr.50.2.317).
   *Journal of Human Resources*, 50(2), 317--372.
 
-- **Mullahy, J. (2015).** [Multivariate fractional regression estimation of
-  econometric share models](https://doi.org/10.1515/jem-2012-0006).
+- **Mullahy, J. (2015).**
+  [Multivariate fractional regression estimation of econometric share models](https://doi.org/10.1515/jem-2012-0006).
   *Journal of Econometric Methods*, 4(1), 71–100.
-  The main reference for the multivariate mean specification, robust
-  inference, and share-scale partial effects.
+  The main reference for the multivariate mean specification, robust inference, and share-scale partial effects.
 
 - **Wulff, J. N. (2014).**
-  [Interpreting results from the multinomial logit model: Demonstrated by
-  foreign market entry](https://doi.org/10.1177/1094428114560024).
+  [Interpreting results from the multinomial logit model: Demonstrated by foreign market entry](https://doi.org/10.1177/1094428114560024).
   *Organizational Research Methods*, 18(2), 300–325.
   Guidance on coefficients, marginal effects, predicted outcomes, and plots.
 
-- **Papke, L. E., and Wooldridge, J. M. (1996).** [Econometric methods for
-  fractional response variables with an application to 401(k) plan
-  participation rates.](https://doi.org/10.1002/(SICI)1099-1255(199611)11:6%3C619::AID-JAE418%3E3.0.CO;2-1)
+- **Papke, L. E., and Wooldridge, J. M. (1996).**
+  [Econometric methods for fractional response variables with an application to 401(k) plan participation rates.](https://doi.org/10.1002/(SICI)1099-1255(199611)11:6%3C619::AID-JAE418%3E3.0.CO;2-1)
   *Journal of Applied Econometrics*, 11(6), 619–632.
   The foundational univariate fractional-response approach.
 
 - **Ramalho, E. A., Ramalho, J. J. S., and Murteira, J. M. R. (2011).**
-  [Alternative estimating and testing empirical strategies for fractional
-  regression models](https://doi.org/10.1111/j.1467-6419.2009.00602.x).
+  [Alternative estimating and testing empirical strategies for fractional regression models](https://doi.org/10.1111/j.1467-6419.2009.00602.x).
   *Journal of Economic Surveys*, 25(1), 19–68.
   An overview of univariate fractional-regression specifications and tests.
 
-- **Ye, X., and Pendyala, R. M. (2005).** A model of daily time use allocation
-  using fractional logit methodology. In H. S. Mahmassani (Ed.),
-  *[Transportation and Traffic Theory: Flow, Dynamics and Human
-  Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*,
-  pp. 507--524. Elsevier.
+- **Ye, X., and Pendyala, R. M. (2005).**
+  A model of daily time use allocation using fractional logit methodology.
+  In H. S. Mahmassani (Ed.), *[Transportation and Traffic Theory: Flow, Dynamics and Human Interaction](https://shop.elsevier.com/books/transportation-and-traffic-theory/mahmassani/978-0-08-044680-6)*, pp. 507--524.
+  Elsevier.
   An application to daily time allocation.
   
-- **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).** [Cluster-robust inference:
-  A guide to empirical practice](https://doi.org/10.1016/j.jeconom.2022.04.001).
+- **MacKinnon, J. G., Nielsen M. Ø., and Webb, M. D. (2023).**
+  [Cluster-robust inference: A guide to empirical practice](https://doi.org/10.1016/j.jeconom.2022.04.001).
   *Journal of Econometrics*, 232(2), 272--299.
   An explanation of standard-error computation in clustered settings.
 
-The original R implementation was developed by James Xinde Ji. Current
-development and maintenance are by Andreï V. Kostyrka; see `DESCRIPTION`
-for package authorship details.
+The original R implementation was developed by James Xinde Ji.
+Current development and maintenance are by Andreï V. Kostyrka; see `DESCRIPTION` for package authorship details.
