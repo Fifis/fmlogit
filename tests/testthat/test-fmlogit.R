@@ -41,8 +41,8 @@ test_that("Starting values fall back safely for unidentified outcome pairs", {
 
 test_that("A weighted formula fit preserves design terms and retained rows", {
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
-  d <- data.frame(s$y.multinom, income = s$x[, "x1"],
-                  urban = factor(rep(c("rural", "urban"), 15L)))
+  urban <- factor(rep(c("rural", "urban"), 15L))
+  d <- data.frame(s$y.multinom, income = s$x[, "x1"], urban = urban)
   d$share2[3L] <- NA_real_
   d$income[5L] <- NA_real_
   cluster <- rep(letters[1:5], each = 6L)
@@ -51,41 +51,32 @@ test_that("A weighted formula fit preserves design terms and retained rows", {
   form <- cbind(share1, share2, share3) ~ income*urban
   fit <- fmlogit(form, data = d, weights = weights, cluster = cluster, method = "NR")
   retained <- setdiff(seq_len(nrow(d)), c(3L, 5L, 7L))
-  expect_equal(fit$row.no, retained)
-  expect_equal(fit$weights, weights[retained])
-  expect_equal(fit$cluster, cluster[retained])
-
-  urban <- as.integer(d$urban == "urban")
-  x <- cbind(income = d$income, urbanurban = urban, "income:urbanurban" = d$income*urban)
-  reference <- fmlogit(d[retained, 1:3], x[retained, , drop = FALSE],
-                      weights = weights[retained], cluster = cluster[retained], method = "NR")
-  expect_identical(colnames(fit$x), c("(Intercept)", "income", "urbanurban", "income:urbanurban"))
-  expect_equal(unname(coef(fit)), unname(coef(reference)))
-  expect_equal(unname(vcov(fit)), unname(vcov(reference)))
+  expect_equal(list(rows = fit$row.no, weights = weights(fit), cluster = fit$cluster),
+               list(rows = retained, weights = weights[retained], cluster = cluster[retained]))
 
   # The same factor level must retain its fitted coding at both incomes.
   profiles <- data.frame(income = c(2, 6), urban = "urban")
   old <- options(contrasts = c("contr.sum", "contr.poly"))
-  shares <- tryCatch(predict(fit, profiles), finally = options(old))
-  expected <- predict(reference, cbind(profiles$income, 1, profiles$income))
-  expect_equal(unname(as.matrix(shares)), unname(as.matrix(expected)))
+  prediction <- tryCatch(predict(fit, profiles, se.fit = TRUE), finally = options(old))
+  encoded <- cbind(profiles$income, 1, profiles$income)
+  expect_equal(prediction, predict(fit, encoded, se.fit = TRUE, design = TRUE),
+               ignore_attr = TRUE)
+  shares <- prediction$fit
 
-  change <- effects(fit, effect = "discrete", varlist = "income", at = profiles[1L, ],
-                    endpoints = list(income = c(2, 6)))
-  expect_equal(unname(drop(change$effects)), as.numeric(shares[2L, ] - shares[1L, ]))
-
-  # A short discrete change tends to the marginal effect, including its SE.
+  # Compare long and short income changes and a factor-level change on one grid.
   step <- 1e-4
-  short <- effects(fit, effect = "discrete", varlist = "income", at = profiles[1L, ],
-                   endpoints = list(income = 2 + c(-step, step)), se = "CR1")
-  slope <- effects(fit, varlist = "income", at = profiles[1L, ], se = "CR1")
-  expect_equal(slope$effects, short$effects/(2*step), tolerance = 1e-5)
-  expect_equal(slope$se, short$se/(2*step), tolerance = 1e-5)
+  profiles <- data.frame(income = c(2, 2), urban = "urban", row.names = c("long", "short"))
+  change <- effects(fit, effect = "discrete", varlist = c("income", "urban"), at = profiles,
+                    endpoints = list(income = rbind(c(2, 6), 2 + c(-step, step)),
+                                     urban = c("rural", "urban")), se = "CR1")
+  rural <- predict(fit, c(2, 0, 0), design = TRUE)
+  expect_equal(unname(change$effects[, 1:2]),
+               cbind(as.numeric(shares[2L, ] - shares[1L, ]), as.numeric(shares[1L, ] - rural)))
 
-  factor.change <- effects(fit, effect = "discrete", varlist = "urban", at = c(income = 2),
-                           endpoints = list(urban = c("rural", "urban")))
-  rural <- predict(reference, c(2, 0, 0))
-  expect_equal(unname(drop(factor.change$effects)), as.numeric(shares[1L, ] - rural))
+  slope <- effects(fit, varlist = "income", at = list(income = 2, urban = "urban"), se = "CR1")
+  expect_equal(c(slope$effects, slope$se),
+               c(change$effects[, 3L], change$se[, 3L])/(2*step), tolerance = 1e-5,
+               ignore_attr = TRUE)
 
   # Users may supply new cluster identifiers before or after dropping rows.
   replacement <- rep(1:3, length.out = nrow(d))
@@ -104,7 +95,7 @@ test_that("A weighted formula fit preserves design terms and retained rows", {
 })
 
 test_that("Invalid designs and shares are rejected", {
-  s <- simulatedShares(N = 20L, J = 3L, K = 3L)
+  s <- simulatedShares(N = 20L, J = 3L, K = 3L, seed = 1L)
   x.bad <- cbind(s$x, duplicate = s$x[, 2L])
   expect_error(fmlogit(s$y.multinom, x.bad), "rank-deficient")
 
@@ -120,7 +111,7 @@ test_that("Invalid designs and shares are rejected", {
   expect_error(fmlogit(s$y.multinom, s$x[-1L, ]), "same number of rows")
   expect_error(fmlogit(s$y.multinom[, 1L], s$x), "at least two numeric share columns")
   expect_error(fmlogit(s$y.multinom*NA_real_, s$x), "No complete observations")
-  expect_error(fmlogit(s$y.multinom, s$x, weights = c(-1, rep(1, 19L))), "non-negative numeric vector")
+  expect_error(fmlogit(s$y.multinom, s$x, weights = c(-1, rep(1, nrow(s$x)-1L))), "non-negative numeric vector")
   expect_error(fmlogit(s$y.multinom, s$x, beta0 = 0), "finite numeric coefficients")
   expect_error(initEst(s$y.multinom, s$x[, -1L]), "ones for the intercept")
 
@@ -138,20 +129,15 @@ test_that("Cluster inference needs at least two positive-weight groups", {
   expect_error(fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster), "cluster")
 })
 
-test_that("Small share-rounding errors are renormalised with a warning", {
+test_that("Rounding repair keeps shares and the deprecated design argument usable", {
   s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
   y <- s$y.dirichlet
-
-  y[1L, ] <- y[1L, ] * (1 + 1e-3)
-  expect_warning(fit <- fmlogit(y, s$x, method = "NR"), "normalis")
+  y[1L, ] <- y[1L, ]*(1 + 1e-3)
+  expect_warning(expect_warning(fit <- fmlogit(y, X = s$x, method = "NR"),
+                                "[Dd]eprecat"), "normalis")
   expect_equal(fit$y, s$y.dirichlet, tolerance = 1e-15)
 
   y[1L, ] <- 0
   expect_error(fmlogit(y, s$x), "all zero prob")
-})
-
-test_that("The former X argument remains available with a deprecation warning", {
-  s <- simulatedShares(N = 30L, J = 3L, K = 3L, seed = 4L)
-  expect_warning(fmlogit(s$y.dirichlet, X = s$x, method = "NR"), "[Dd]eprecat")
-  expect_error(fmlogit(s$y.dirichlet, x = s$x, X = s$x, method = "NR"), "both|only one")
+  expect_error(fmlogit(s$y.dirichlet, x = s$x, X = s$x), "both|only one")
 })

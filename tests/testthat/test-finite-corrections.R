@@ -1,18 +1,17 @@
-correction.data <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
-correction.weights <- c(0, 0, 3:36)
-correction.cluster <- rep(seq_len(6L), each = 6L)
-correction.fit <- fmlogit(correction.data$y.dirichlet, correction.data$x,
-                         weights = correction.weights, method = "NR")
-
-test_that("Finite-sample corrections count all six free coefficients", {
-  fit <- correction.fit
+test_that("Finite-sample corrections use positive weights and count every outcome's coefficients", {
+  s <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
+  weights <- c(0, 0, 3:36)
+  cluster <- rep(1:6, each = 6L)
+  fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, method = "NR")
+  grouped <- fmlogit(fit$y, fit$x, weights = weights, cluster = cluster,
+                     beta0 = coef(fit), method = "NR")
+  N <- sum(weights(fit) > 0)
+  d <- length(coef(fit))
+  G <- length(unique(grouped$cluster))
   hc0 <- attr(summary(fit, se = "HC0"), "vcov.full")
-  expect_equal(vcov(fit), hc0*34/28)
-
-  grouped <- fmlogit(fit$y, fit$x, weights = fit$weights, cluster = correction.cluster,
-                     beta0 = fit$raw.estimates, method = "NR")
   cr0 <- attr(summary(grouped, se = "CR0"), "vcov.full")
-  expect_equal(vcov(grouped), cr0*(6/5)*(33/28), tolerance = 1e-7)
+  expect_equal(vcov(fit), hc0*N/(N-d))
+  expect_equal(vcov(grouped), cr0*(G/(G-1))*((N-1)/(N-d)))
 
   # Each positive-weight row as its own cluster gives the HC1 correction.
   singleton <- summary(fit, se = "CR1", cluster = seq_len(nrow(fit$x)))
@@ -22,17 +21,13 @@ test_that("Finite-sample corrections count all six free coefficients", {
   augmented <- grouped
   augmented$x <- rbind(grouped$x, grouped$x[1L, ])
   augmented$y <- rbind(grouped$y, grouped$y[1L, ])
-  augmented$weights <- c(grouped$weights, 0)
-  augmented$cluster <- c(correction.cluster, 7L)
+  augmented$weights <- c(weights(grouped), 0)
+  augmented$cluster <- c(grouped$cluster, G+1L)
   augmented$vcov.full <- NULL
   expect_equal(attr(summary(augmented, se = "CR1"), "vcov.full"), vcov(grouped))
-})
 
-test_that("A supplied cluster changes the covariance used for simulation", {
-  fit <- correction.fit
-  kr <- effects(fit, se = "KR1", cluster = correction.cluster, R = 4L)
-  clustered <- summary(fit, cluster = correction.cluster)
-  expect_equal(vcov(kr$model), attr(clustered, "vcov.full"))
+  kr <- effects(fit, se = "KR1", cluster = grouped$cluster, R = 4L)
+  expect_equal(vcov(kr$model), vcov(grouped))
   expect_error(effects(fit, se = "KR"), "KR0, KR1")
 })
 

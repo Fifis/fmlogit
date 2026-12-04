@@ -4,7 +4,7 @@ colnames(s$x)[-1L] <- c("income", "indicator")
 colnames(s$y.multinom) <- c("reference", "second", "third")
 margins.fit <- fmlogit(s$y.multinom, s$x, se = "HC0", method = "NR")
 
-test_that("Average marginal effects agree with small changes in predictions", {
+test_that("Share slopes and binary changes agree with predictions", {
   fit <- margins.fit
   step <- 1e-5
   x.low <- x.high <- fit$x[, -1L, drop = FALSE]
@@ -13,10 +13,7 @@ test_that("Average marginal effects agree with small changes in predictions", {
   expected <- colMeans(predict(fit, x.high) - predict(fit, x.low))/(2*step)
   result <- effects(fit, marg.type = "aveacr", varlist = "income")
   expect_equal(drop(result$effects), expected, tolerance = 1e-7)
-})
 
-test_that("A dummy's average discrete effect changes it from zero to one", {
-  fit <- margins.fit
   x.zero <- x.one <- fit$x[, -1L, drop = FALSE]
   x.zero[, "indicator"] <- 0
   x.one[, "indicator"] <- 1
@@ -30,23 +27,21 @@ test_that("Positive covariance between outcome slopes increases baseline uncerta
   slopes <- c("second:income", "third:income")
   fit$vcov.full[, ] <- 0
   fit$vcov.full[slopes, slopes] <- diag(2)/1e4
-  independent <- effects(fit, varlist = "income", at = c(0, 0), se = "HC0")
+  independent <- effects(fit, varlist = "income", at = c(income = 0, indicator = 0), se = "HC0")
 
   fit$vcov.full[slopes, slopes] <- matrix(c(1, 0.85, 0.85, 1), nrow = 2L)/1e4
-  correlated <- effects(fit, varlist = "income", at = c(0, 0), se = "HC0")
+  correlated <- effects(fit, varlist = "income", at = c(income = 0, indicator = 0), se = "HC0")
   expect_gt(correlated$se["reference", "income"], independent$se["reference", "income"])
 })
 
-test_that("Krinsky-Robb standard errors agree with the delta method", {
+test_that("Krinsky-Robb uncertainty is stable and preserves the caller seed", {
   object <- margins.fit
   # Small coefficient uncertainty makes the delta approximation accurate.
   object$vcov.full <- object$vcov.full/100
   delta <- effects.fmlogit(object, marg.type = "aveacr", varlist = "income", se = "HC0")
   kr <- effects.fmlogit(object, marg.type = "aveacr", varlist = "income", se = "KR0", R = 40L)
   expect_lt(max(abs(kr$se/delta$se - 1)), 0.35)
-})
 
-test_that("Seeded discrete changes at a profile preserve an absent caller seed", {
   fit <- margins.fit
   old.seed <- .Random.seed
   on.exit(assign(".Random.seed", old.seed, envir = .GlobalEnv), add = TRUE)
@@ -58,15 +53,13 @@ test_that("Seeded discrete changes at a profile preserve an absent caller seed",
   expect_identical(local$vcov.full, caller$vcov.full)
 })
 
-test_that("Krinsky-Robb rejects a covariance with negative variance", {
+test_that("Invalid effect requests and covariance matrices give errors", {
   fit <- margins.fit
   fit$vcov.full[1L, 1L] <- -1
   expect_error(effects(fit, se = "KR0", R = 4L), "positive semidefinite")
   fit$vcov.full[1L, 2L] <- 1
   expect_error(effects(fit, se = "HC0"), "symmetric")
-})
 
-test_that("Invalid effect requests report which setting to correct", {
   fit <- margins.fit
   expect_error(effects(fit, varlist = "absent"), "Unrecognised covariate")
   expect_error(effects(fit, at = 0), "excluding the intercept")
@@ -83,12 +76,12 @@ test_that("Explicit endpoints and repeat profiles share the correct covariance",
                     endpoints = list(income = ends), se = "HC0")
 
   low <- data.frame(income = ends[, 1L], indicator = at$indicator)
-  high <- data.frame(income = ends[, 2L], indicator = at$indicator)
+  high <- transform(low, income = ends[, 2L])
   share.diff <- as.matrix(predict(fit, high) - predict(fit, low))
   expect_equal(unname(result$effects), unname(t(share.diff)))
 
   J <- nrow(result$effects)
   contrast <- cbind(diag(J), -diag(J), matrix(0, J, J))
   expect_equal(contrast %*% vcov(result) %*% t(contrast), matrix(0, J, J))
-  expect_equal(summary(result, se = "HC1")$table$Estimate, summary(result)$table$Estimate)
+  expect_equal(summary(result, se = "HC1")$table$Estimate, as.vector(t(share.diff)))
 })

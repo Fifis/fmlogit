@@ -6,9 +6,11 @@
 - Think about borrowing more `maxLik` capabilities to streamline diagnostics and reporting
 - DEV: apply 15 tips from [this page](https://kostyrka.lu/en/blog/ai-prompts-chatgpt-claude-for-r-package-development-and-maintenance)
 - DEV: with each minor release, try choosing different sample sizes (40, 50, 60, 70), optimiser (BFGS, BHHH, NR),
-  and seed (between 1 and 10), keeping J=3 outcomes, K=4 regressors. Consider this a hyper-parameter grid, and 
-  the goal is to choose the fastest simulation among these and only these parameters.
-  Repeat each simulation 3 times, compare average timings.
+  and seed (between 1 and 10), keeping J=3 outcomes, K=4 regressors, R=8 bootstrap replications and R=50 KR replications.
+  Consider this a hyper-parameter grid, and 
+  the goal is to choose the fastest simulation among these and only these parameters. For each combination of these,
+  run the computationally expensive estimation 3 times; compute the average timing that is saved inside the object.
+  Pick the most economical combination of sample size, optimiser, and seed for unit tests.
 
 # fmlogit 4.0.0
 
@@ -26,6 +28,7 @@
 * Feature: bootstrap summaries report bootstrap means, SEs and Efron percentile confidence intervals, with a choice of confidence level
 * Improvement: sped up many evaluations by 70% through vectorising softmax, reusing probabilities, and evaluate all KR draws together 
 * Fix: reject duplicate design names immediately after factor expansion as a safety check
+* Breaking: estimation now uses Newton–Raphson (`method = "NR"`) by default.
 * Breaking: `effects.fmlogit(se = TRUE)` now inherits the fitted model's inference method; use `se = "KR1"` for Krinsky--Robb simulation
 * Misc: bootstrap seeds now preserve the caller's RNG state
 

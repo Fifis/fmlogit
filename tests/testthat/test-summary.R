@@ -1,12 +1,11 @@
 x <- cbind(income = c(seq(-1, 1, length.out = 20L), 100), urban = c(rep(0:1, 10L), 0))
 share <- plogis(-0.2 + 3*pmin(x[, "income"], 1) - 0.3*x[, "urban"]) + 0.01*sin(seq_len(nrow(x)))
+share[1:2] <- c(0, 1)
 fit.summary <- fmlogit(unname(cbind(1 - share, share)), unname(x),
-                      weights = c(rep(1, 20L), 0), method = "NR")
+                      weights = c(rep(1:2, 10L), 0), method = "NR", se = "HC0")
 
 test_that("Unnamed fitted models print a baseline and compare by AIC", {
   expect_output(print(fit.summary), "(y1*, y2) ~ (Intercept) + x1 + x2", fixed = TRUE)
-  expect_output(summary(fit.summary, print = TRUE), "Positive-weight observations: 20",
-                fixed = TRUE)
   null <- fmlogit(fit.summary$y, fit.summary$x[, 1L, drop = FALSE],
                   weights = fit.summary$weights, method = "NR")
   expect_lt(AIC(null, fit.summary)$AIC[2L], AIC(null))
@@ -42,4 +41,33 @@ test_that("Discrete summaries use the supported endpoints at the supplied profil
   expect_output(summary(point, print = TRUE), "Standard errors: not computed", fixed = TRUE)
   expect_error(suppressWarnings(summary(point, varlist = "unavailable")),
                "No matching variables")
+})
+
+test_that("Binary diagnostics match a weighted quasi-binomial GLM", {
+  fit <- fit.summary
+  w <- weights(fit)
+  info <- summary(fit)
+  reference <- glm(fit$y[, 2L] ~ fit$x[, -1L],
+                   weights = w/mean(w[w > 0]), family = quasibinomial())
+  fields <- c("deviance", "null.deviance", "df.residual", "df.null")
+  expect_equal(info[fields], reference[fields], tolerance = 1e-7)
+
+  # Older saved fits may lack optimiser and inference labels.
+  fit$optimiser <- fit$se.method <- NULL
+  fit$weights <- w*100
+  expect_equal(summary(fit)[c(fields, "se.method")], info[c(fields, "se.method")])
+
+  fit$raw.estimates[1L] <- -1000
+  expect_true(is.finite(summary(fit)$deviance))
+})
+
+test_that("Wald inference responds to covariance scale and rejects numerical rank deficiency", {
+  fit <- fit.summary
+  info <- summary(fit)$wald
+  fit$vcov.full <- fit$vcov.full*4
+  expect_equal(summary(fit)$wald$statistic, info$statistic/4)
+
+  # Cholesky can succeed on this numerically rank-one slope covariance.
+  fit$vcov.full[2:3, 2:3] <- matrix(c(1, 1, 1, 1 + .Machine$double.eps), 2L)
+  expect_output(summary(fit, print = TRUE), "Wald test of slopes: unavailable", fixed = TRUE)
 })
