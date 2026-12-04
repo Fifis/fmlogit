@@ -34,12 +34,10 @@
 #' @param wtp.vec Numeric outcome values, in the order of the fitted outcome columns.
 #' @param t Number of evaluation points when varying \code{against}.
 #' @param effect Either \code{"discrete"} (the default) or \code{"marginal"}.
-#' @param se Compute standard errors for the aggregate at each point and show
-#'   bars extending one SE in either direction?
-#'   Defaults to \code{FALSE}.
-#' @param R Number of bootstrap refits if \code{se = TRUE} inherits bootstrap
-#'   inference and the fitted model has no saved bootstrap. Analytical SEs
-#'   require no draws.
+#' @param se Show bars extending one standard error on either side of the
+#'   aggregate estimate? Defaults to \code{FALSE}.
+#' @param R Number of bootstrap refits for error bars if the fit uses bootstrap
+#'   inference and has no saved refits.
 #' @param design For a formula fit, set to \code{TRUE} to vary processed
 #'   design columns directly. By default, vary the original covariates.
 #' @param ... Base graphics options, including \code{col}, \code{pch},
@@ -53,9 +51,9 @@
 #' The fitted-model method aggregates effects using \code{wtp.vec}. Optional
 #' pointwise SEs use the joint outcome-effect covariance from
 #' \code{effects.fmlogit()} through \code{wtp()}. They hold the evaluation design
-#' and estimation weights fixed and inherit the fitted model's inference method.
-#' Save bootstrap refits with \code{boot = TRUE} when fitting to reuse them
-#' across evaluation points. Each bar extends one SE on either side of the estimate.
+#' and estimation weights fixed and inherit inference through
+#' \code{effects.fmlogit()}. Save bootstrap refits with \code{boot = TRUE}
+#' when fitting to use them across evaluation points. Each bar extends one SE on either side of the estimate.
 #' For a profile curve, other covariates are held at their weighted means or,
 #' for categories in a formula fit, their weighted modal levels. The formula
 #' rebuilds the design at each grid point, including interactions. Plots of
@@ -198,6 +196,13 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
     stop("'wtp.vec' must be a finite numeric vector with one value per outcome.")
   }
   if (!is.logical(se) || length(se) != 1L || is.na(se)) stop("'se' must be TRUE or FALSE.")
+  se.method <- NULL
+  # Point-only plots require no bootstrap draws.
+  if (!se) {
+    se.method <- object$se.method
+    if (is.null(se.method)) se.method <- if (is.null(object$cluster)) "HC1" else "CR1"
+    se.method <- switch(se.method, HC = "HC0", CR = "CR0", boot = "HC0", se.method)
+  }
 
   x.eval <- x
   against.values <- seq_len(N)
@@ -225,7 +230,7 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
   if (is.null(against) && !se) {
     # Compute observation-level effects in a single call.
     margins <- effects.fmlogit(object, effect = effect, marg.type = "aveacr",
-                               varlist = varlist, design = design)
+                               varlist = varlist, se = se.method, design = design)
     effects.mat <- wtp(margins, wtp.vec, indv.obs = TRUE)$wtp.obs
   } else {
     effects.mat <- matrix(NA_real_, nrow = nrow(x.eval), ncol = length(varlist),
@@ -234,9 +239,9 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
     for (i in seq_len(nrow(x.eval))) {
       at <- if (raw) x.eval[i, , drop = FALSE] else x.eval[i, -1L]
       margins <- effects.fmlogit(object, effect = effect, varlist = varlist,
-                                 at = at, se = se, R = R, progress = TRUE, design = design)
+                                 at = at, se = se.method, R = R, progress = TRUE, design = design)
       result <- wtp(margins, wtp.vec)
-      effects.mat[i, ] <- if (se) result$wtp[, "Estimate"] else result$wtp[1L, ]
+      effects.mat[i, ] <- result$wtp[, "Estimate"]
       if (se) se.mat[i, ] <- result$wtp[, "Std. Error"]
     }
   }

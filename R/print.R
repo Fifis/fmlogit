@@ -11,9 +11,10 @@ modelFormula <- function(y, x) {
 #' Display the model specification and coefficients for every outcome,
 #' including the baseline, whose coefficients are fixed at zero. An asterisk
 #' marks the baseline outcome in the pseudo formula.
-#' Marginal effects and their valued aggregates are displayed in a compact
-#' table, preceded by a sentence describing their evaluation and a statement
-#' of the SE method. Aggregate displays also show the supplied outcome values.
+#' Printing marginal effects displays the point estimates, with one column
+#' per outcome. Use \code{summary()} to see their standard errors and tests.
+#' Valued aggregates also display the supplied outcome values and the
+#' inference method.
 #' Bootstrap summaries include the bootstrap mean, bootstrap SE and percentile
 #' confidence limits. Effect summaries report elapsed optimisation, bootstrap
 #' and simulation seconds on one line, to two decimal places.
@@ -31,8 +32,9 @@ modelFormula <- function(y, x) {
 #' sim <- simulatedShares(N = 40, J = 3, K = 3)
 #' fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 #' fit
-#' margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC1")
-#' margins
+#' margins <- effects.fmlogit(fit, marg.type = "aveacr")
+#' print(margins)
+#' summary(margins)
 #' values <- c(100, 200, 300)
 #' wtp(margins, wtp.vec = values)
 print.fmlogit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
@@ -44,9 +46,8 @@ print.fmlogit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 
 #' @rdname print.fmlogit
 #' @export
-print.fmlogit.margins <- function(x, digits = NULL, ...) {
-  out <- if (is.null(digits)) summary(x) else summary(x, digits = digits)
-  print(out, ...)
+print.fmlogit.margins <- function(x, digits = 3L, ...) {
+  print.default(t(x$effects), digits = digits, ...)
   invisible(x)
 }
 

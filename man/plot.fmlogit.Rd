@@ -87,13 +87,11 @@ coordinates within each group.}
 
 \item{effect}{Either \code{"discrete"} (the default) or \code{"marginal"}.}
 
-\item{se}{Compute standard errors for the aggregate at each point and show
-bars extending one SE in either direction?
-Defaults to \code{FALSE}.}
+\item{se}{Show bars extending one standard error on either side of the
+aggregate estimate? Defaults to \code{FALSE}.}
 
-\item{R}{Number of bootstrap refits if \code{se = TRUE} inherits bootstrap
-inference and the fitted model has no saved bootstrap. Analytical SEs
-require no draws.}
+\item{R}{Number of bootstrap refits for error bars if the fit uses bootstrap
+inference and has no saved refits.}
 
 \item{design}{For a formula fit, set to \code{TRUE} to vary processed
 design columns directly. By default, vary the original covariates.}
@@ -118,9 +116,9 @@ not the uncertainty of each observation-level effect.
 The fitted-model method aggregates effects using \code{wtp.vec}. Optional
 pointwise SEs use the joint outcome-effect covariance from
 \code{effects.fmlogit()} through \code{wtp()}. They hold the evaluation design
-and estimation weights fixed and inherit the fitted model's inference method.
-Save bootstrap refits with \code{boot = TRUE} when fitting to reuse them
-across evaluation points. Each bar extends one SE on either side of the estimate.
+and estimation weights fixed and inherit inference through
+\code{effects.fmlogit()}. Save bootstrap refits with \code{boot = TRUE}
+when fitting to use them across evaluation points. Each bar extends one SE on either side of the estimate.
 For a profile curve, other covariates are held at their weighted means or,
 for categories in a formula fit, their weighted modal levels. The formula
 rebuilds the design at each grid point, including interactions. Plots of

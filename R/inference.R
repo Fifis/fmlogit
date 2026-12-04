@@ -211,6 +211,7 @@ modelInference <- function(object, se = NULL, cluster = NULL, R = 1000, seed = 1
                             parallel = c("no", "multicore", "snow"),
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
                             progress = interactive()) {
+  if (is.null(se) && !is.null(object[["bootstrap"]])) se <- "boot"
   current.method <- object$se.method
   if (!is.null(current.method)) {
     current.method <- switch(current.method, HC = "HC0", CR = "CR0", current.method)

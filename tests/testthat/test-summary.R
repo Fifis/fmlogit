@@ -19,7 +19,7 @@ test_that("Margins summaries report clustered inference and use the unrounded p-
   expect_output(summary(margins, cluster = cluster, print = TRUE),
                 "delta method (CR0; 10 clusters)", fixed = TRUE)
   kr <- effects(fit.summary, varlist = "x1", cluster = cluster, se = "KR0", R = 4L)
-  expect_output(print(kr, digits = 4), "CR0 coefficient covariance; 10 clusters", fixed = TRUE)
+  expect_output(summary(kr, digits = 4, print = TRUE), "CR0 coefficient covariance; 10 clusters", fixed = TRUE)
   legacy <- kr
   legacy$se.method <- legacy$ztable <- NULL
   expect_equal(summary(legacy)$table, summary(kr)$table)
@@ -30,16 +30,17 @@ test_that("Margins summaries report clustered inference and use the unrounded p-
 })
 
 test_that("Discrete summaries use the supported endpoints at the supplied profile", {
-  margins <- effects(fit.summary, effect = "discrete", at = c(0.2, 0), se = "HC0")
+  margins <- effects(fit.summary, effect = "discrete", at = c(0.2, 0))
+  expect_false(any(grepl("Standard errors:|Std\\. Error", capture.output(print(margins)))))
   tab <- summary(margins, varlist = c("x2", "x1"))
+  expect_identical(tab$se.method, "HC0")
+  expect_output(print(tab), "Estimate +Std\\. Error +z value +Pr\\(")
   expect_equal(tab$contrasts, cbind(From = c(x2 = 0, x1 = -1), To = c(1, 1)))
   expect_equal(tab$at, c(x1 = 0.2, x2 = 0))
 
   aggregate <- wtp(margins, c(5, 25))
   expect_output(print(aggregate, digits = 4), "0 -> 1", fixed = TRUE)
-  point <- wtp(effects(fit.summary, effect = "discrete"), c(5, 25))
-  expect_output(summary(point, print = TRUE), "Standard errors: not computed", fixed = TRUE)
-  expect_error(suppressWarnings(summary(point, varlist = "unavailable")),
+  expect_error(suppressWarnings(summary(aggregate, varlist = "unavailable")),
                "No matching variables")
 })
 

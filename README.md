@@ -476,7 +476,7 @@ observation weights.
 ```r
 income.profiles <- data.frame(income = c(2, 6), row.names = c("low", "high"))
 mfx.by <- effects.fmlogit(fit.cluster, marg.type = "aveacr", varlist = "income",
-                          at = income.profiles, by = x$urban, se = "CR1")
+                          at = income.profiles, by = x$urban)
 summary(mfx.by)
 # vcov(mfx.by)  # Includes covariance between profiles and groups.
 ```
@@ -751,12 +751,10 @@ contain fractional values of binary variables and need not describe an
 actual observation. Wulff discusses why both summaries can be informative
 and why either can hide important variation.
 
-Printing marginal effects, or their summary, shows a compact table with one
-row for each covariate and outcome. A sentence above the table describes how
-the effects were evaluated. The SE method is stated separately, including
-the coefficient covariance, simulation draws or bootstrap refits, and cluster
-count where applicable. Effects at a profile show its covariate values;
-discrete changes show their endpoints.
+Use `print(margins)` for the effect estimates and `summary(margins)` for
+a table with standard errors, z statistics and p-values. The summary describes
+how the effects were evaluated and reports the inference method. It gives the
+covariate values for effects at a profile and the endpoints for discrete changes.
 
 For example, calculate average marginal effects of the income index and
 average discrete changes in the urban factor (from 0 to 2 and from 1 to 2).
@@ -907,8 +905,7 @@ fit.interaction <- fmlogit(cbind(home, travel, other) ~ income*urban,
 profiles <- data.frame(income = c(2, 6), urban = "1")
 predict(fit.interaction, newdata = profiles)
 effects.fmlogit(fit.interaction, effect = "discrete", varlist = "income",
-                at = data.frame(urban = "1"), endpoints = list(income = c(2, 6)),
-                se = "CR1")
+                at = data.frame(urban = "1"), endpoints = list(income = c(2, 6)))
 ```
 
 ### Plotting
@@ -951,15 +948,14 @@ values; the package does not multiply them by their observation weights.
 
 ### Standard errors for partial effects
 
-With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
-method. The HC1 or CR1 covariance is propagated through the exact effect
-Jacobian by the analytical delta method. To examine observation-level
-inference for a clustered fit, select HC1 explicitly:
+`effects()` always computes the joint covariance of the requested effects.
+When `se` is omitted or `NULL`, it uses saved bootstrap refits if available
+and otherwise inherits the fit's inference method. The usual HC1 and CR1
+fits give analytical delta-method standard errors.
 
 ```r
-ame.delta <- effects.fmlogit(fit.cluster, marg.type = "aveacr",
-                            varlist = "income", se = TRUE)
-summary(ame.delta, se = "HC1")
+ame.delta <- effects(fit, marg.type = "aveacr", varlist = "income")
+summary(ame.delta)
 ```
 
 ```
@@ -1001,16 +997,15 @@ Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’
 <truncated>
 ```
 
-Fitted-model summaries accept `se = "HC1"`, `"CR1"` or `"boot"`;
-partial-effect summaries also accept `"KR1"`. The unadjusted options
-`"HC0"`, `"CR0"` and `"KR0"` omit the finite-sample multipliers.
-Overrides return a new summary without changing the input object.
+For effects, the available methods are `"HC1"`, `"CR1"`, `"KR1"`,
+`"boot"`, and the unadjusted `"HC0"`, `"CR0"` and `"KR0"`. Choose the method
+in `effects()` or override it in `summary()` without changing the saved effects.
 Replacement cluster identifiers can follow either the original or retained rows.
 
 To save a single bootstrap for coefficient and effect inference, use
-`boot = TRUE` in the initial fit. `summary(fit.boot)` uses those saved refits
-by default. Use `se = "boot"` in `fmlogit()` to select bootstrap inference for
-the fitted object and its covariance as well.
+`boot = TRUE` in the initial fit. `summary(fit.boot)` and `effects(fit.boot)`
+reuse the saved refits by default. Use `se = "boot"` in `fmlogit()` to make
+`vcov(fit.boot)` return the bootstrap covariance as well.
 
 ```r
 # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
@@ -1044,7 +1039,7 @@ Optimisation took 0.09 seconds, bootstrapping 10 replications took 0.75 seconds
 
 ```r
 ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr",
-                           varlist = "income", se = "boot")
+                           varlist = "income")
 summary(ame.boot)
 ```
 
@@ -1260,9 +1255,9 @@ one standard error in each direction. With a factor, its weighted mean
 indicators describe a synthetic reference profile rather than an actual
 category.
 
-When effect SEs are available, `wtp()` uses the joint outcome covariance
-from the selected inference method: for values $v$ and effect covariance
-$C_k$, the aggregate variance is $v'C_kv$. Optional plot bars use the same
+`wtp()` uses the joint outcome covariance from the selected inference
+method. For values $v$ and effect covariance $C_k$, the aggregate variance
+is $v'C_kv$. Optional plot bars use the same
 calculation. This retains the covariance required by the adding-up
 constraint. If all categories have the same value, reallocating shares
 changes neither the total value nor its estimated uncertainty, apart

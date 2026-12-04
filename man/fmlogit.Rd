@@ -239,7 +239,7 @@ The covariance is the ordinary sample covariance of the successful coefficient
 vectors. Summary methods can select another inference method without changing
 the fitted object. Supplying \code{boot = TRUE} saves the refits for reuse in
 coefficient and marginal-effect summaries, avoiding repeated optimisation.
-A fitted-model summary uses these saved refits by default.
+Fitted-model summaries and \code{\link[=effects.fmlogit]{effects.fmlogit()}} use these refits by default.
 Bootstrap summaries add the bootstrap mean, bootstrap SE and percentile
 confidence limits to the original estimate and normal Wald test. The limits
 are empirical quantiles of successful refits, with their confidence level
@@ -312,7 +312,7 @@ round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
 fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10)
 summary(fit.b)
-ame <- effects.fmlogit(fit.b, marg.type = "aveacr", se = "boot")
+ame <- effects.fmlogit(fit.b, marg.type = "aveacr")
 summary(ame)
 
 # Parallel bootstrap, including on Windows

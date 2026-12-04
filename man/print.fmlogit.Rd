@@ -8,7 +8,7 @@
 \usage{
 \method{print}{fmlogit}(x, digits = max(3L, getOption("digits") - 3L), ...)
 
-\method{print}{fmlogit.margins}(x, digits = NULL, ...)
+\method{print}{fmlogit.margins}(x, digits = 3L, ...)
 
 \method{print}{fmlogit.wtp}(x, digits = NULL, ...)
 }
@@ -29,9 +29,10 @@ The input object, invisibly.
 Display the model specification and coefficients for every outcome,
 including the baseline, whose coefficients are fixed at zero. An asterisk
 marks the baseline outcome in the pseudo formula.
-Marginal effects and their valued aggregates are displayed in a compact
-table, preceded by a sentence describing their evaluation and a statement
-of the SE method. Aggregate displays also show the supplied outcome values.
+Printing marginal effects displays the point estimates, with one column
+per outcome. Use \code{summary()} to see their standard errors and tests.
+Valued aggregates also display the supplied outcome values and the
+inference method.
 Bootstrap summaries include the bootstrap mean, bootstrap SE and percentile
 confidence limits. Effect summaries report elapsed optimisation, bootstrap
 and simulation seconds on one line, to two decimal places.
@@ -40,8 +41,9 @@ and simulation seconds on one line, to two decimal places.
 sim <- simulatedShares(N = 40, J = 3, K = 3)
 fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR")
 fit
-margins <- effects.fmlogit(fit, marg.type = "aveacr", se = "HC1")
-margins
+margins <- effects.fmlogit(fit, marg.type = "aveacr")
+print(margins)
+summary(margins)
 values <- c(100, 200, 300)
 wtp(margins, wtp.vec = values)
 }

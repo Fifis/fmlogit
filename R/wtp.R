@@ -146,7 +146,7 @@
 #' Outcome effects sum to zero and should not be treated as independent when
 #' combining their standard errors. Uncertainty in the supplied values is not
 #' included in this calculation.
-#' This covariance is supplied by \code{effects.fmlogit(..., se = TRUE)}.
+#' This covariance is supplied by \code{effects.fmlogit()}.
 #' Plotting uses the same calculation.
 #' Adding a common constant to the supplied values leaves estimates and SEs
 #' unchanged because the outcome effects sum to zero.
@@ -156,7 +156,7 @@
 #' Saved elapsed times describe the input estimation and inference; the final
 #' aggregation is not timed separately.
 #'
-#' If the input object has no standard errors, only aggregate point effects are returned.
+#' For older margins objects without standard errors, only aggregate point effects are returned.
 #' }
 #'
 #' @seealso \code{\link{effects.fmlogit}}, \code{\link{plot.fmlogit}},
@@ -172,7 +172,7 @@
 #'            B = 0.3 + 0.05*x$information,
 #'            C = 0.5 - 0.10*x$information)
 #' fit <- fmlogit(y, x, method = "NR")
-#' margins <- stats::effects(fit, marg.type = "aveacr", se = TRUE)
+#' margins <- stats::effects(fit, marg.type = "aveacr")
 #' wtp.values <- c(A = 100, B = 200, C = 300)
 #' result <- wtp(margins, wtp.vec = wtp.values, indv.obs = TRUE)
 #' result
@@ -211,7 +211,7 @@
 #' wtp(margins, wtp.vec = values)
 #'
 #' # Average effects on the expected value, with standard errors
-#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr")
 #' aggregate <- wtp(ame, wtp.vec = values, indv.obs = TRUE)
 #' summary(aggregate)
 #'
@@ -248,7 +248,7 @@ wtp <- function(object, wtp.vec, varlist = NULL, indv.obs = FALSE) {
   has.se <- !is.null(object$cov.list) || !is.null(object[["se"]]) || !is.null(object$ztable)
   if (has.se) {
     if (is.null(object$cov.list)) {
-      stop("Outcome-effect covariance is unavailable; recompute margins with effects.fmlogit(..., se = TRUE).")
+      stop("Outcome-effect covariance is unavailable; recompute margins with effects.fmlogit().")
     }
     wtp.se <- numeric(n.vars)
     for (k in seq_len(n.vars)) {

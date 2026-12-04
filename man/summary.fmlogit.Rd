@@ -68,7 +68,7 @@ full precision.}
 
 \item{se}{Inference method to use instead of the stored method. Fitted-model
 summaries accept \code{"HC1"}, \code{"CR1"}, or \code{"boot"}; margins
-summaries also accept \code{"KR1"}, \code{TRUE}, or \code{FALSE}.
+summaries also accept \code{"KR1"}.
 The options \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit
 finite-sample adjustments.
 The default, \code{NULL}, uses saved bootstrap refits for a fitted model
@@ -138,13 +138,13 @@ The intercept remains the first design column unless
 the baseline outcome: its share can change even though its coefficients
 are zero.
 
-Margins and their summaries print the same compact table. A full sentence
-first describes whether effects are averaged over observations or evaluated
+Printing a margins object displays its point estimates. Its summary first
+describes whether effects are averaged over observations or evaluated
 at the mean or a supplied profile. For effects at a profile, its covariate
 values are shown; discrete changes also show their endpoints. The table
 contains one row per covariate and outcome, with separate columns for the
-term, outcome and estimate, followed by SE, z statistic and p-value when
-available. Rounding and significance symbols are applied when printing.
+term, outcome, estimate, SE, z statistic and p-value. Rounding and
+significance symbols are applied when printing.
 The SE method is stated separately: analytical delta-method inference
 identifies the coefficient covariance, Krinsky-Robb inference also gives
 the number of draws, and bootstrap inference reports the refits used.
@@ -170,11 +170,11 @@ supplied outcome values are shown separately.
 Printing the aggregate object directly gives the same compact display.
 
 Fitted-model summaries use saved bootstrap refits by default when available.
-Other summaries default to the inference stored in the input object.
-Coefficient summaries can select HC1, cluster-robust CR1, or bootstrap
-inference. Margins summaries propagate these covariance choices by the
-analytical delta method; KR1 instead simulates from the corresponding
-HC1 or CR1 coefficient covariance.
+Margins summaries use the inference stored by \code{effects()}, which
+inherits the fit's method and gives saved bootstrap refits priority by
+default. Supply \code{se} to choose a different method. HC and CR
+propagate the corresponding coefficient covariance by the analytical
+delta method. KR1 simulates from the HC1 or CR1 coefficient covariance.
 Aggregate SEs use the joint covariance of outcome effects from the
 selected method.
 Supplying inference arguments returns a new summary without changing the
@@ -264,7 +264,7 @@ summary(fit)$tables
 summary(fit, varlist = c("x1", "x2"), digits = 4)
 
 # Summarise average marginal effects
-ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
+ame <- effects.fmlogit(fit, marg.type = "aveacr")
 summary(ame)
 summary(ame)$table
 summary(ame, varlist = "x1", digits = 4)

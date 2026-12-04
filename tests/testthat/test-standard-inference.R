@@ -58,7 +58,7 @@ test_that("marginaleffects reproduces weighted comparisons with cluster covarian
   endpoints <- range(fit$x[weights(fit) > 0, "x1"])
   external <- withMarginaleffects(fit, marginaleffects::avg_comparisons,
                                    variables = list(x1 = endpoints), wts = weights(fit))
-  native <- effects(fit, effect = "discrete", varlist = "x1", marg.type = "aveacr", se = TRUE)
+  native <- effects(fit, effect = "discrete", varlist = "x1", marg.type = "aveacr")
   order <- match(rownames(native$effects), external$group)
   expect_equal(external$estimate[order], unname(native$effects[, "x1"]))
   expect_equal(external$std.error[order], unname(native$se[, "x1"]), tolerance = 1e-5)

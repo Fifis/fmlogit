@@ -29,7 +29,8 @@
 * Improvement: sped up many evaluations by 70% through vectorising softmax, reusing probabilities, and evaluate all KR draws together 
 * Fix: reject duplicate design names immediately after factor expansion as a safety check
 * Breaking: estimation now uses Newton–Raphson (`method = "NR"`) by default.
-* Breaking: `effects.fmlogit(se = TRUE)` now inherits the fitted model's inference method; use `se = "KR1"` for Krinsky--Robb simulation
+* Breaking: partial effects always include uncertainty. By default they use saved bootstrap refits when available and
+  otherwise inherit the fitted inference method. Printing shows point estimates and the summary shows inference.
 * Misc: bootstrap seeds now preserve the caller's RNG state
 
 # fmlogit 3.0.0

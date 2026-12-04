@@ -22,7 +22,7 @@ test_that("Analytical effect Jacobians predict small changes in the coefficients
   for (effect in c("marginal", "discrete")) {
     arguments <- if (effect == "marginal") list(marg.type = "aveacr") else list(at = c(x1 = 0.5, x2 = -0.25))
     arguments <- c(arguments, list(effect = effect, varlist = c("x2", "x1"), R = 0L))
-    result <- do.call(effects, c(list(fit, se = TRUE), arguments))
+    result <- do.call(effects, c(list(fit), arguments))
     low <- do.call(effects, c(list(lower), arguments))$effects
     high <- do.call(effects, c(list(upper), arguments))$effects
     expect_equal(drop(result$jacobian %*% direction), as.vector(high - low)/(2*step),

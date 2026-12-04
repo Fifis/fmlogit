@@ -329,16 +329,20 @@ is held fixed when differentiating. The package computes this Jacobian
 analytically for marginal and discrete effects, retaining covariance across
 all selected covariates and outcomes.
 
-With `se = TRUE`, `effects.fmlogit()` inherits the fitted model's inference
-method: analytical HC1 without clusters or CR1 with clusters by default,
-and bootstrap inference when selected in the fit. Use `se = "HC1"` or
-`se = "CR1"` to choose an analytical covariance explicitly.
-For example, after fitting `fit`, calculate weighted average effects and
-compare their inference without changing the saved object:
+`effects()` always computes standard errors. With `se = NULL`, it uses
+saved bootstrap refits when available and otherwise inherits the fit's
+inference method. An HC or CR covariance gives analytical delta-method
+standard errors. To choose another method, supply `"HC1"`, `"CR1"`, `"KR1"`,
+`"boot"`, or one of the unadjusted options `"HC0"`, `"CR0"` and `"KR0"`.
+
+Print the weighted average effects to see the estimates, or summarise them
+to see the standard errors and tests. A summary can use another inference
+method while leaving the saved effects intact.
 
 ```r
-ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
-summary(ame, se = "HC1")
+ame <- effects(fit, marg.type = "aveacr")
+print(ame)
+summary(ame)
 # Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
 summary(ame, se = "KR1", R = 50, seed = 123)
 ```
@@ -392,16 +396,16 @@ likelihood; they do not determine resampling probabilities. Coefficient
 SEs use the ordinary sample covariance of successful
 coefficient estimates. Failed or non-convergent refits are omitted with a
 warning, and at least two successful refits are required. Setting
-`boot = TRUE` saves these refits, which `summary(fit.boot)` uses by default.
-Use `se = "boot"` in `fmlogit()` to select bootstrap inference for the fitted
-object and its covariance as well.
+`boot = TRUE` saves these refits for `summary(fit.boot)` and
+`effects(fit.boot)`, which both use them by default. Use `se = "boot"` in
+`fmlogit()` to make `vcov(fit.boot)` return the bootstrap covariance as well.
 
 ```r
 # Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
 fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
                    boot = TRUE, R = 10, seed = 123)
 summary(fit.boot)
-ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr", se = "boot")
+ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr")
 summary(ame.boot)
 ```
 

@@ -37,7 +37,7 @@ test_that("WTP plots average correctly and exclude zero-weight values from their
   result <- plot(fit, wtp.vec = values, varlist = "x1",
                  effect = "marginal", plot.show = FALSE)
   expect_equal(as.numeric(crossprod(fit$weights/sum(fit$weights), result$effects)),
-               as.numeric(wtp(margins, values)$wtp))
+               unname(wtp(margins, values)$wtp[, "Estimate"]))
 
   file <- tempfile(fileext = ".pdf")
   grDevices::pdf(file)

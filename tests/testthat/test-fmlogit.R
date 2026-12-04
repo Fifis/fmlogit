@@ -68,12 +68,13 @@ test_that("A weighted formula fit preserves design terms and retained rows", {
   profiles <- data.frame(income = c(2, 2), urban = "urban", row.names = c("long", "short"))
   change <- effects(fit, effect = "discrete", varlist = c("income", "urban"), at = profiles,
                     endpoints = list(income = rbind(c(2, 6), 2 + c(-step, step)),
-                                     urban = c("rural", "urban")), se = "CR1")
+                                     urban = c("rural", "urban")))
   rural <- predict(fit, c(2, 0, 0), design = TRUE)
   expect_equal(unname(change$effects[, 1:2]),
                cbind(as.numeric(shares[2L, ] - shares[1L, ]), as.numeric(shares[1L, ] - rural)))
 
-  slope <- effects(fit, varlist = "income", at = list(income = 2, urban = "urban"), se = "CR1")
+  slope <- effects(fit, varlist = "income", at = list(income = 2, urban = "urban"))
+  expect_identical(slope$se.method, "CR1")
   expect_equal(c(slope$effects, slope$se),
                c(change$effects[, 3L], change$se[, 3L])/(2*step), tolerance = 1e-5,
                ignore_attr = TRUE)

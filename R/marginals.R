@@ -3,8 +3,10 @@
 #' @description
 #' Calculates marginal derivatives or discrete changes in the fitted shares of
 #' a fractional multinomial logit model at reference profiles or averaged
-#' over observations. A single call can evaluate several profiles and groups
-#' and estimate their joint covariance.
+#' over observations. A single call evaluates any requested profiles and
+#' groups and estimates their joint covariance. Printing the result shows the point
+#' estimates. Use \code{summary()} to display standard errors, z statistics
+#' and p-values.
 #'
 #' @param object An object of class \code{"fmlogit"}.
 #' @param effect Either \code{"marginal"} for derivatives or \code{"discrete"}
@@ -13,11 +15,12 @@
 #'   positive-weight rows.
 #' @param marg.type Either \code{"atmean"} (the default) to evaluate effects at
 #'   a reference profile, or \code{"aveacr"} for weighted average effects.
-#' @param se \code{FALSE} (the default) omits standard errors. \code{TRUE}
-#'   inherits the fitted model's method. Select \code{"HC1"} or \code{"CR1"}
-#'   for analytical delta-method standard errors, \code{"KR1"} for Krinsky-Robb
-#'   simulation, or \code{"boot"} for bootstrap standard errors. The options
-#'   \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit finite-sample adjustments.
+#' @param se Method for calculating standard errors. The default, \code{NULL},
+#'   uses saved bootstrap refits when available and inherits the fitted model's
+#'   method otherwise. \code{"HC1"} and \code{"CR1"} use the analytical delta
+#'   method, \code{"KR1"} uses Krinsky-Robb simulation, and \code{"boot"}
+#'   uses the bootstrap. \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit
+#'   finite-sample adjustments.
 #' @param varlist Covariate names in the desired output order. For formula
 #'   fits, use the original covariate names. Marginal effects default to the
 #'   numeric covariates. Use \code{effect = "discrete"} for categories.
@@ -69,7 +72,7 @@
 #' the offsets by the chosen standard deviation.
 #' Effects sum to zero across outcomes because the fitted shares sum to one.
 #'
-#' Both summaries inherit \code{object$weights}, normalised to sum to one.
+#' Both modes of evaluation inherit \code{object$weights}, normalised to sum to one.
 #' For \code{"atmean"}, each reference profile uses weighted means for
 #' omitted numeric covariates and the most frequent category by weight for
 #' omitted categorical covariates. For \code{"aveacr"}, the supplied
@@ -86,8 +89,11 @@
 #' \code{design = TRUE} change the selected design column directly.
 #'
 #' Delta-method standard errors use the analytical derivative of the effects
-#' with respect to the coefficients and the selected joint coefficient covariance. All profiles and groups
-#' share the same covariance or coefficient draws. Use \code{coef()} and
+#' with respect to the coefficients and the selected joint coefficient covariance.
+#' With the usual fit defaults, this is HC1 without clusters and CR1 with
+#' clusters. Supplying cluster identifiers without choosing an SE method
+#' requests clustered inference. All profiles and groups share the same
+#' covariance or coefficient draws. Use \code{coef()} and
 #' \code{vcov()} on the effects object to form differences between profiles
 #' or groups. For two estimates \eqn{a} and \eqn{b}, the variance of their
 #' difference is \eqn{\mathrm{Var}(a) + \mathrm{Var}(b) - 2\mathrm{Cov}(a,b)}.
@@ -164,17 +170,16 @@
 #'   for each effects column, in that order.}
 #' \item{profiles, contrasts}{Resolved reference profiles for \code{"atmean"}
 #'   and the endpoints used for discrete effects, respectively.}
-#' \item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
+#' \item{se}{A standard-error matrix matching the effects.}
 #' \item{ztable}{A named list of estimate, standard error, z statistic and p-value
-#'   tables, present when standard errors are requested.}
+#'   tables.}
 #' \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
 #'   matrices, present for \code{marg.type = "aveacr"}. For each group the rows
 #'   outside that group contain \code{NA}.}
 #' \item{weights}{The retained observation weights inherited from the fit.}
 #' \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
-#'   between outcome effects for each selected covariate, present when standard
-#'   errors are requested. These are used for inference on aggregate effects in
-#'   \code{wtp()}.}
+#'   between outcome effects for each selected covariate. These are used for
+#'   inference on aggregate effects in \code{wtp()}.}
 #' \item{vcov.full}{Joint effect covariance in the same order as \code{coef()}
 #'   on the effects object, by group, profile, covariate and outcome, with
 #'   outcome varying fastest.}
@@ -213,7 +218,8 @@
 #' effects.fmlogit(fit)
 #'
 #' # Weighted average marginal effects with analytical standard errors
-#' ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
+#' ame <- effects.fmlogit(fit, marg.type = "aveacr")
+#' print(ame)
 #' summary(ame)
 #'
 #' # Discrete effect of changing x1 from its minimum to its maximum,
@@ -226,8 +232,7 @@
 #' # A one-unit change in x1 at two reference profiles for x2
 #' profiles <- data.frame(x2 = c(-1, 1), row.names = c("low", "high"))
 #' change <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
-#'                           at = profiles, endpoints = list(x1 = c(-0.5, 0.5)),
-#'                           se = TRUE)
+#'                           at = profiles, endpoints = list(x1 = c(-0.5, 0.5)))
 #' ids <- c(1L, 1L + nrow(change$effects))
 #' difference <- c(-1, 1)
 #' c(estimate = sum(difference * coef(change)[ids]),
@@ -239,7 +244,7 @@
 #' # Marginal effects for individual observations
 #' head(ame$marg.list$x1)
 effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
-                            marg.type = "atmean", se = FALSE,
+                            marg.type = "atmean", se = NULL,
                             varlist = NULL, at = NULL, R = 1000, seed = 1,
                             cluster = NULL, parallel = c("no", "multicore", "snow"),
                             ncpus = getOption("boot.ncpus", 1L), cl = NULL,
@@ -254,15 +259,9 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   }
   effect <- match.arg(effect)
   marg.type <- match.arg(marg.type, c("atmean", "aveacr"))
-  if (is.logical(se) && length(se) == 1L && !is.na(se)) {
-    has.se <- se
-    requested.method <- NULL
-  } else if (is.character(se) && length(se) == 1L && !is.na(se) &&
-             se %in% c("HC0", "HC1", "CR0", "CR1", "KR0", "KR1", "boot")) {
-    has.se <- TRUE
-    requested.method <- se
-  } else {
-    stop("'se' must be TRUE, FALSE, HC0, HC1, CR0, CR1, KR0, KR1 or boot.")
+  se.methods <- c("HC0", "HC1", "CR0", "CR1", "KR0", "KR1", "boot")
+  if (!is.null(se) && (!is.character(se) || length(se) != 1L || !se %in% se.methods)) {
+    stop("'se' must be NULL, HC0, HC1, CR0, CR1, KR0, KR1 or boot.")
   }
   # theta stacks K coefficients for each non-baseline outcome, j = 2, ..., J.
   x <- object$x
@@ -591,113 +590,106 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
     do.call(cbind, by.variable)
   }
 
-  se.method <- "none"
-  if (has.se) {
-    coefficient.method <- requested.method
-    if (!is.null(requested.method) && requested.method %in% c("KR0", "KR1")) {
-      clustered <- !is.null(cluster) || isTRUE(object$se.method %in% c("CR0", "CR1", "CR")) ||
-        ((is.null(object$se.method) || identical(object$se.method, "boot")) && !is.null(object$cluster))
-      coefficient.method <- paste0(if (clustered) "CR" else "HC", substr(requested.method, 3L, 3L))
-    }
-    object <- modelInference(object,
-      se = coefficient.method,
-      cluster = cluster, R = R, seed = seed, parallel = parallel, ncpus = ncpus, cl = cl,
-      progress = progress)
-    se.method <- if (is.null(requested.method)) object$se.method else requested.method
+  kr <- isTRUE(se %in% c("KR0", "KR1"))
+  coefficient.method <- se
+  if (kr) {
+    clustered <- !is.null(cluster) || isTRUE(object$se.method %in% c("CR0", "CR1", "CR")) ||
+      ((is.null(object$se.method) || identical(object$se.method, "boot")) && !is.null(object$cluster))
+    coefficient.method <- paste0(if (clustered) "CR" else "HC", substr(se, 3L, 3L))
   }
-  analytical <- se.method %in% c("HC0", "HC1", "CR0", "CR1")
+  object <- modelInference(object, se = coefficient.method,
+                            cluster = cluster, R = R, seed = seed, parallel = parallel,
+                            ncpus = ncpus, cl = cl, progress = progress)
+  if (is.null(se)) se <- object$se.method
+  analytical <- !kr && se != "boot"
   result <- evaluateAll(theta.hat, keep = marg.type == "aveacr", derivatives = analytical)
   outlist <- list(effects = result$effects, se = NULL, weights = weights,
                    evaluation = evaluation, profiles = resolved,
                    contrasts = contrasts, timings = object$timings)
   draws <- 0L
-  if (has.se) {
-    coefficient.vcov <- object$vcov.full
-    if (!is.matrix(coefficient.vcov) || !is.numeric(coefficient.vcov) ||
-        !identical(dim(coefficient.vcov), c(d, d)) || any(!is.finite(coefficient.vcov)) ||
-        !isSymmetric(coefficient.vcov, tol = 1e-8)) {
-      stop("'object$vcov.full' must be a finite, symmetric d-by-d joint covariance matrix.")
-    }
-    coefficient.vcov <- (coefficient.vcov + t(coefficient.vcov))/2
-    if (analytical) {
-      effect.vcov <- result$jacobian %*% coefficient.vcov %*% t(result$jacobian)
-      effect.vcov <- (effect.vcov + t(effect.vcov))/2
-      outlist$jacobian <- result$jacobian
-    } else {
-      tic0 <- Sys.time()
-      if (se.method %in% c("KR0", "KR1")) {
-        validateSimulation(R, seed, "Krinsky-Robb")
-        eigen.vcov <- eigen(coefficient.vcov, symmetric = TRUE)
-        tol <- 1e-8*max(abs(eigen.vcov$values))
-        if (any(eigen.vcov$values < -tol)) {
-          stop("The joint covariance matrix must be positive semidefinite.")
-        }
-        # Q sqrt(lambda) Q' permits singularity and is invariant to eigenvector signs.
-        root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
-        root <- tcrossprod(root, eigen.vcov$vectors)
-        if (!is.null(seed)) {
-          restore.seed <- preserveSeed()
-          on.exit(restore.seed(), add = TRUE)
-          set.seed(seed)
-        }
-        theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root),
-                              2L, theta.hat, FUN = "+")
-      } else if (se.method == "boot") {
-        theta.draws <- object$bootstrap$estimates
-        if (!is.matrix(theta.draws) || !is.numeric(theta.draws) ||
-            ncol(theta.draws) != d || nrow(theta.draws) < 2L || any(!is.finite(theta.draws))) {
-          stop("'object$bootstrap$estimates' must contain at least two finite coefficient draws.")
-        }
-      } else {
-        stop("Unrecognised coefficient inference method in 'object'.")
-      }
-      draws <- nrow(theta.draws)
-      bar <- if (se.method == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
-      on.exit(if (!is.null(bar)) close(bar), add = TRUE)
-      if (marg.type == "atmean" && is.null(bar)) {
-        marg.draws <- do.call(cbind, lapply(evaluations, evaluateProfileDraws, theta = theta.draws))
-      } else {
-        marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
-        for (r in seq_len(draws)) {
-          marg.draws[r, ] <- evaluateAll(theta.draws[r, ])$effects
-          if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
-        }
-      }
-      # Observation weights have already entered each effect. Draws use ordinary covariance.
-      effect.vcov <- stats::cov(marg.draws)
-      draw.time <- as.numeric(difftime(Sys.time(), tic0, units = "secs"))
-      if (se.method == "boot") {
-        outlist$timings["bootstrap"] <- sum(c(object$bootstrap$elapsed, draw.time))
-        outlist$bootstrap.estimates <- marg.draws
-      } else outlist$timings["simulation"] <- draw.time
-    }
-    effect.names <- marginEffectNames(outlist$effects)
-    dimnames(effect.vcov) <- list(effect.names, effect.names)
-    if (se.method == "boot") colnames(outlist$bootstrap.estimates) <- effect.names
-    if (analytical) {
-      dimnames(outlist$jacobian) <- list(effect.names, colnames(coefficient.vcov))
-    }
-    cov.list <- lapply(seq_along(labels), function(v) {
-      block <- seq_len(J) + (v-1L)*J
-      vcov.k <- effect.vcov[block, block, drop = FALSE]
-      dimnames(vcov.k) <- list(ynames, ynames)
-      vcov.k
-    })
-    names(cov.list) <- labels
-    se.mat <- matrix(sqrt(pmax(0, diag(effect.vcov))), J, length(labels),
-                     dimnames = dimnames(outlist$effects))
-    tabout <- lapply(labels, function(variable) {
-      waldTable(outlist$effects[, variable], se.mat[, variable])
-    })
-    names(tabout) <- labels
-    outlist$se <- se.mat
-    outlist$ztable <- tabout
-    outlist$cov.list <- cov.list
-    outlist$vcov.full <- effect.vcov
+  coefficient.vcov <- object$vcov.full
+  if (!is.matrix(coefficient.vcov) || !is.numeric(coefficient.vcov) ||
+      !identical(dim(coefficient.vcov), c(d, d)) || any(!is.finite(coefficient.vcov)) ||
+      !isSymmetric(coefficient.vcov, tol = 1e-8)) {
+    stop("'object$vcov.full' must be a finite, symmetric d-by-d joint covariance matrix.")
   }
+  coefficient.vcov <- (coefficient.vcov + t(coefficient.vcov))/2
+  if (analytical) {
+    effect.vcov <- result$jacobian %*% coefficient.vcov %*% t(result$jacobian)
+    effect.vcov <- (effect.vcov + t(effect.vcov))/2
+    outlist$jacobian <- result$jacobian
+  } else {
+    tic0 <- Sys.time()
+    if (kr) {
+      validateSimulation(R, seed, "Krinsky-Robb")
+      eigen.vcov <- eigen(coefficient.vcov, symmetric = TRUE)
+      tol <- 1e-8*max(abs(eigen.vcov$values))
+      if (any(eigen.vcov$values < -tol)) {
+        stop("The joint covariance matrix must be positive semidefinite.")
+      }
+      # Q sqrt(lambda) Q' permits singularity and is invariant to eigenvector signs.
+      root <- sweep(eigen.vcov$vectors, 2L, sqrt(pmax(eigen.vcov$values, 0)), FUN = "*")
+      root <- tcrossprod(root, eigen.vcov$vectors)
+      if (!is.null(seed)) {
+        restore.seed <- preserveSeed()
+        on.exit(restore.seed(), add = TRUE)
+        set.seed(seed)
+      }
+      theta.draws <- sweep(matrix(stats::rnorm(R*d), nrow = R) %*% t(root),
+                            2L, theta.hat, FUN = "+")
+    } else {
+      theta.draws <- object$bootstrap$estimates
+      if (!is.matrix(theta.draws) || !is.numeric(theta.draws) ||
+          ncol(theta.draws) != d || nrow(theta.draws) < 2L || any(!is.finite(theta.draws))) {
+        stop("'object$bootstrap$estimates' must contain at least two finite coefficient draws.")
+      }
+    }
+    draws <- nrow(theta.draws)
+    bar <- if (se == "boot") progressBar(progress, draws, "Bootstrap effects") else NULL
+    on.exit(if (!is.null(bar)) close(bar), add = TRUE)
+    if (marg.type == "atmean" && is.null(bar)) {
+      marg.draws <- do.call(cbind, lapply(evaluations, evaluateProfileDraws, theta = theta.draws))
+    } else {
+      marg.draws <- matrix(NA_real_, draws, length(outlist$effects))
+      for (r in seq_len(draws)) {
+        marg.draws[r, ] <- evaluateAll(theta.draws[r, ])$effects
+        if (!is.null(bar)) utils::setTxtProgressBar(bar, r)
+      }
+    }
+    # Observation weights have already entered each effect. Draws use ordinary covariance.
+    effect.vcov <- stats::cov(marg.draws)
+    draw.time <- as.numeric(difftime(Sys.time(), tic0, units = "secs"))
+    if (se == "boot") {
+      outlist$timings["bootstrap"] <- sum(c(object$bootstrap$elapsed, draw.time))
+      outlist$bootstrap.estimates <- marg.draws
+    } else outlist$timings["simulation"] <- draw.time
+  }
+  effect.names <- marginEffectNames(outlist$effects)
+  dimnames(effect.vcov) <- list(effect.names, effect.names)
+  if (se == "boot") colnames(outlist$bootstrap.estimates) <- effect.names
+  if (analytical) {
+    dimnames(outlist$jacobian) <- list(effect.names, colnames(coefficient.vcov))
+  }
+  cov.list <- lapply(seq_along(labels), function(v) {
+    block <- seq_len(J) + (v-1L)*J
+    vcov.k <- effect.vcov[block, block, drop = FALSE]
+    dimnames(vcov.k) <- list(ynames, ynames)
+    vcov.k
+  })
+  names(cov.list) <- labels
+  se.mat <- matrix(sqrt(pmax(0, diag(effect.vcov))), J, length(labels),
+                   dimnames = dimnames(outlist$effects))
+  tabout <- lapply(labels, function(variable) {
+    waldTable(outlist$effects[, variable], se.mat[, variable])
+  })
+  names(tabout) <- labels
+  outlist$se <- se.mat
+  outlist$ztable <- tabout
+  outlist$cov.list <- cov.list
+  outlist$vcov.full <- effect.vcov
   if (marg.type == "aveacr") outlist$marg.list <- result$marg.list
   outlist$R <- draws
-  outlist$se.method <- se.method
+  outlist$se.method <- se
   outlist$coefficient.se.method <- object$se.method
   outlist$model <- object
   outlist$specification <- list(effect = effect, marg.type = marg.type,
@@ -706,16 +698,9 @@ effects.fmlogit <- function(object, effect = c("marginal", "discrete"),
   marg.type.out <- if (!is.null(by) || !is.null(dim(at))) "by profile or group,"
     else if (marg.type == "aveacr") "weighted average across observations,"
     else if (is.null(at)) "at the weighted mean," else "at the evaluation point,"
-  inference.out <- switch(se.method,
-    HC0 = "analytical HC0 standard error calculated",
-    HC1 = "analytical HC1 standard error calculated",
-    CR0 = "analytical CR0 standard error calculated",
-    CR1 = "analytical CR1 standard error calculated",
-    KR0 = "Krinsky-Robb KR0 standard error calculated",
-    KR1 = "Krinsky-Robb KR1 standard error calculated",
-    boot = "bootstrap standard error calculated",
-    "standard error not computed")
-  outlist$expl <- paste(effect, "effect", marg.type.out, inference.out)
+  method <- if (analytical) paste("analytical", se)
+            else if (kr) paste("Krinsky-Robb", se) else "bootstrap"
+  outlist$expl <- paste(effect, "effect", marg.type.out, method, "standard error calculated")
   structure(outlist, class = "fmlogit.margins")
 }
 

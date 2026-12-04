@@ -61,6 +61,7 @@ test_that("Invalid effect requests and covariance matrices give errors", {
   expect_error(effects(fit, se = "HC0"), "symmetric")
 
   fit <- margins.fit
+  for (se in c(FALSE, TRUE)) expect_error(effects(fit, se = se), "'se'")
   expect_error(effects(fit, varlist = "absent"), "Unrecognised covariate")
   expect_error(effects(fit, at = 0), "excluding the intercept")
   expect_error(effects(fit, at = c(0, 1), marg.type = "aveacr"), "only supported")

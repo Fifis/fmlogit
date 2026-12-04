@@ -30,11 +30,12 @@ test_that("Bootstrap summaries reuse refits for coefficients and valued effects"
 
   reused <- capture.output(
     margins <- effects(fit, effect = "discrete", marg.type = "aveacr",
-                       varlist = terms, se = "boot", progress = TRUE)
+                       varlist = terms, se = NULL, progress = TRUE)
   )
   expect_identical(trimws(reused[grepl("^Bootstrap", reused)]), "Bootstrap effects")
   expect_gte(margins$timings[["bootstrap"]], saved$elapsed)
   effects.summary <- summary(margins, level = 0.5)
+  expect_identical(summary(margins, se = "CR1")$se.method, "CR1")
   aggregate <- wtp(margins, c(0, 0, 1))
   expect_warning(aggregate.summary <- summary(aggregate,
     varlist = c("x2", "unavailable", "x1"), level = 0.5), "requested covariates were not found")
@@ -52,7 +53,8 @@ test_that("Bootstrap summaries reuse refits for coefficients and valued effects"
   expect_equal(unname(saved$estimates[1L, ]), unname(coef(replay)), tolerance = 1e-5)
   point <- fit
   point$raw.estimates <- coef(replay)
-  expected <- effects(point, effect = "discrete", marg.type = "aveacr", varlist = terms)
+  expected <- effects(point, effect = "discrete", marg.type = "aveacr",
+                      varlist = terms, se = "CR1")
   expect_equal(unname(margins$bootstrap.estimates[1L, ]), as.vector(expected$effects),
                tolerance = 1e-5)
 

@@ -10,7 +10,7 @@
   object,
   effect = c("marginal", "discrete"),
   marg.type = "atmean",
-  se = FALSE,
+  se = NULL,
   varlist = NULL,
   at = NULL,
   R = 1000,
@@ -41,11 +41,12 @@ positive-weight rows.}
 \item{marg.type}{Either \code{"atmean"} (the default) to evaluate effects at
 a reference profile, or \code{"aveacr"} for weighted average effects.}
 
-\item{se}{\code{FALSE} (the default) omits standard errors. \code{TRUE}
-inherits the fitted model's method. Select \code{"HC1"} or \code{"CR1"}
-for analytical delta-method standard errors, \code{"KR1"} for Krinsky-Robb
-simulation, or \code{"boot"} for bootstrap standard errors. The options
-\code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit finite-sample adjustments.}
+\item{se}{Method for calculating standard errors. The default, \code{NULL},
+uses saved bootstrap refits when available and inherits the fitted model's
+method otherwise. \code{"HC1"} and \code{"CR1"} use the analytical delta
+method, \code{"KR1"} uses Krinsky-Robb simulation, and \code{"boot"}
+uses the bootstrap. \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit
+finite-sample adjustments.}
 
 \item{varlist}{Covariate names in the desired output order. For formula
 fits, use the original covariate names. Marginal effects default to the
@@ -106,17 +107,16 @@ covariate, profile and group combination.}
 for each effects column, in that order.}
 \item{profiles, contrasts}{Resolved reference profiles for \code{"atmean"}
 and the endpoints used for discrete effects, respectively.}
-\item{se}{A matching standard-error matrix, or \code{NULL} without inference.}
+\item{se}{A standard-error matrix matching the effects.}
 \item{ztable}{A named list of estimate, standard error, z statistic and p-value
-tables, present when standard errors are requested.}
+tables.}
 \item{marg.list}{A named list of \code{N}-by-\code{J} observation-level effect
 matrices, present for \code{marg.type = "aveacr"}. For each group the rows
 outside that group contain \code{NA}.}
 \item{weights}{The retained observation weights inherited from the fit.}
 \item{cov.list}{A named list of \code{J}-by-\code{J} covariance matrices
-between outcome effects for each selected covariate, present when standard
-errors are requested. These are used for inference on aggregate effects in
-\code{wtp()}.}
+between outcome effects for each selected covariate. These are used for
+inference on aggregate effects in \code{wtp()}.}
 \item{vcov.full}{Joint effect covariance in the same order as \code{coef()}
 on the effects object, by group, profile, covariate and outcome, with
 outcome varying fastest.}
@@ -136,8 +136,10 @@ so a summary can select a different inference method.}
 \description{
 Calculates marginal derivatives or discrete changes in the fitted shares of
 a fractional multinomial logit model at reference profiles or averaged
-over observations. A single call can evaluate several profiles and groups
-and estimate their joint covariance.
+over observations. A single call evaluates any requested profiles and
+groups and estimates their joint covariance. Printing the result shows the point
+estimates. Use \code{summary()} to display standard errors, z statistics
+and p-values.
 }
 \details{
 With the first outcome normalised to \eqn{\beta_1 = 0}{beta_1 = 0}, the
@@ -152,7 +154,7 @@ shares. For a centred one-unit change about \eqn{a}, supply
 the offsets by the chosen standard deviation.
 Effects sum to zero across outcomes because the fitted shares sum to one.
 
-Both summaries inherit \code{object$weights}, normalised to sum to one.
+Both modes of evaluation inherit \code{object$weights}, normalised to sum to one.
 For \code{"atmean"}, each reference profile uses weighted means for
 omitted numeric covariates and the most frequent category by weight for
 omitted categorical covariates. For \code{"aveacr"}, the supplied
@@ -169,8 +171,11 @@ this design derivative through the chain rule. Matrix fits and
 \code{design = TRUE} change the selected design column directly.
 
 Delta-method standard errors use the analytical derivative of the effects
-with respect to the coefficients and the selected joint coefficient covariance. All profiles and groups
-share the same covariance or coefficient draws. Use \code{coef()} and
+with respect to the coefficients and the selected joint coefficient covariance.
+With the usual fit defaults, this is HC1 without clusters and CR1 with
+clusters. Supplying cluster identifiers without choosing an SE method
+requests clustered inference. All profiles and groups share the same
+covariance or coefficient draws. Use \code{coef()} and
 \code{vcov()} on the effects object to form differences between profiles
 or groups. For two estimates \eqn{a} and \eqn{b}, the variance of their
 difference is \eqn{\mathrm{Var}(a) + \mathrm{Var}(b) - 2\mathrm{Cov}(a,b)}.
@@ -255,7 +260,8 @@ fit <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", weights = weights)
 effects.fmlogit(fit)
 
 # Weighted average marginal effects with analytical standard errors
-ame <- effects.fmlogit(fit, marg.type = "aveacr", se = TRUE)
+ame <- effects.fmlogit(fit, marg.type = "aveacr")
+print(ame)
 summary(ame)
 
 # Discrete effect of changing x1 from its minimum to its maximum,
@@ -268,8 +274,7 @@ summary(de)
 # A one-unit change in x1 at two reference profiles for x2
 profiles <- data.frame(x2 = c(-1, 1), row.names = c("low", "high"))
 change <- effects.fmlogit(fit, effect = "discrete", varlist = "x1",
-                          at = profiles, endpoints = list(x1 = c(-0.5, 0.5)),
-                          se = TRUE)
+                          at = profiles, endpoints = list(x1 = c(-0.5, 0.5)))
 ids <- c(1L, 1L + nrow(change$effects))
 difference <- c(-1, 1)
 c(estimate = sum(difference * coef(change)[ids]),
