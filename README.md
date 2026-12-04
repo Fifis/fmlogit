@@ -669,24 +669,24 @@ For example, calculate average marginal effects of the income index and average 
 First, calculate the continuous marginal effects with cluster-robust inference:
 
 ```r
-# Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
+# Use 1000 Krinsky-Robb draws in practice. Four draws keep this example quick.
 ame <- effects.fmlogit(
   fit.cluster, effect = "marginal", marg.type = "aveacr",
-  varlist = "income", se = "KR1", R = 50, seed = 123
+  varlist = "income", se = "KR1", R = 4, seed = 123
 )
 summary(ame)
 ```
 
 ```
-Marginal effects on expected shares are averaged over 100 observations using the
-model weights.
-Standard errors: Krinsky-Robb KR1 (50 draws; CR1 coefficient covariance; 20 clusters)
+Marginal effects on expected shares are averaged over 100 observations
+using the model weights.
+Standard errors: Krinsky-Robb KR1 (4 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Outcome Estimate Std. Error z value Pr(>|z|)
- income    home  0.00505    0.00729   0.693    0.488
- income  travel -0.11100    0.00350 -31.700   <2e-16
- income   other  0.10600    0.00717  14.800   <2e-16
-Optimisation took 0.29 seconds, Krinsky-Robb simulation with 50 draws took 0.58 seconds
+ income    home  0.00504    0.01040   0.483    0.629
+ income  travel -0.11100    0.00296 -37.500   <2e-16
+ income   other  0.10600    0.00767  13.800   <2e-16
+Optimisation took 0.16 seconds, Krinsky-Robb simulation with 4 draws took 0.29 seconds
 ```
 
 The returned summary keeps the unrounded long table in `$table`, with `Term` and `Outcome` identifying each row.
@@ -718,22 +718,22 @@ A formula fit can change the original factor directly and calculate its standard
 For example, the following valid single-column change compares levels 0 and 2 at income 4, with `urban1` fixed at zero:
 
 ```r
-# Use 1000 Krinsky-Robb draws in practice. Fewer draws save time in package preparation.
+# Use 1000 Krinsky-Robb draws in practice. Four draws keep this example quick.
 summary(effects.fmlogit(fit.cluster, effect = "discrete", varlist = "urban2",
-                        at = c(4, 0, 0), se = "KR1", R = 50))
+                        at = c(4, 0, 0), se = "KR1", R = 4))
 ```
 
 ```
-Changes in expected shares from each covariate's minimum to its maximum are
-evaluated at the supplied covariate profile.
+Changes in expected shares from each covariate's minimum to its maximum
+are evaluated at the supplied covariate profile.
 Reference profile: income = 4, urban1 = 0, urban2 = 0
-Standard errors: Krinsky-Robb KR1 (50 draws; CR1 coefficient covariance; 20 clusters)
+Standard errors: Krinsky-Robb KR1 (4 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Outcome Contrast Estimate Std. Error z value Pr(>|z|)
- urban2    home   0 -> 1    0.146     0.0659    2.22 0.026417
- urban2  travel   0 -> 1    0.168     0.0328    5.14 2.77e-07
- urban2   other   0 -> 1   -0.315     0.0856   -3.68 0.000235
-Optimisation took 0.29 seconds, Krinsky-Robb simulation with 50 draws took 0.04 seconds
+ urban2    home   0 -> 1    0.146     0.0691    2.12   0.0341
+ urban2  travel   0 -> 1    0.169     0.0274    6.14 8.00e-10
+ urban2   other   0 -> 1   -0.315     0.0673   -4.68 2.84e-06
+Optimisation took 0.16 seconds, Krinsky-Robb simulation with 4 draws took 0.05 seconds
 ```
 
 With `marg.type = "atmean"`, `at` supplies a custom reference profile:
@@ -895,9 +895,9 @@ To save a single bootstrap for coefficient and effect inference, use `boot = TRU
 Use `se = "boot"` in `fmlogit()` to make `vcov(fit.boot)` return the bootstrap covariance as well.
 
 ```r
-# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
+# Use 1000 bootstrap replications in practice. Four refits keep this example quick.
 fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
-                   boot = TRUE, R = 10, seed = 123)
+                   boot = TRUE, R = 4, seed = 123)
 summary(fit.boot)
 ```
 
@@ -906,20 +906,21 @@ Call:
 (home*, travel, other) ~ (Intercept) + income + urban1 + urban2
 
 Baseline: home (coefficients fixed at zero)
-Standard errors: bootstrap (10 successful refits; 20 clusters)
+Standard errors: bootstrap (4 successful refits; 20 clusters)
 
 Coefficients:
-               Term Estimate Boot Mean Boot SE z value  Pr(>|z|)   2.5 %  97.5 %
- travel:(Intercept)   1.1820    1.2220 0.17900   6.606 3.954e-11  1.0590  1.5750
-      travel:income  -0.5393   -0.5575 0.07529  -7.162 7.931e-13 -0.6946 -0.4622
-      travel:urban1   0.8709    0.8120 0.21000   4.147 3.365e-05  0.4362  1.0810
-      travel:urban2   0.5368    0.6459 0.30200   1.778 0.0754262  0.3444  1.2500
-  other:(Intercept)  -1.0620   -0.8450 0.29000  -3.663 0.0002494 -1.1690 -0.2934
-       other:income   0.4676    0.4387 0.07139   6.549 5.783e-11  0.3173  0.5395
-       other:urban1  -0.5972   -0.6392 0.13090  -4.561 5.090e-06 -0.8341 -0.4329
-       other:urban2  -1.1350   -1.2900 0.44570  -2.547 0.0108585 -1.9220 -0.5619
+               Term    Est.    Mean      SE      z         p    2.5%   97.5%
+ travel:(Intercept)   1.182   1.281 0.05575   21.2  <2.2e-16   1.225   1.345
+      travel:income -0.5393 -0.5596 0.03835 -14.06  <2.2e-16 -0.6098 -0.5319
+      travel:urban1  0.8709   0.717  0.1876  4.641 3.467e-06  0.5105  0.9365
+      travel:urban2  0.5368  0.5053  0.2374  2.261   0.02374  0.3299  0.8172
+  other:(Intercept)  -1.062 -0.8049  0.0793  -13.4  <2.2e-16 -0.9043 -0.7272
+       other:income  0.4676  0.4364  0.0541  8.643  <2.2e-16  0.3855  0.5053
+       other:urban1 -0.5972 -0.7459  0.2233 -2.674  0.007487  -1.046 -0.5987
+       other:urban2  -1.135  -1.343  0.4197 -2.705   0.00683  -1.888      -1
+Mean and SE refer to bootstrap replications.
 
-Optimisation took 0.09 seconds, bootstrapping 10 replications took 0.75 seconds
+Optimisation took 0.02 seconds, bootstrapping 4 replications took 0.15 seconds
 
 <truncated>
 ```
@@ -931,15 +932,16 @@ summary(ame.boot)
 ```
 
 ```
-Marginal effects on expected shares are averaged over 100 observations using the
-model weights.
-Standard errors: bootstrap (10 successful refits; 20 clusters)
+Marginal effects on expected shares are averaged over 100 observations
+using the model weights.
+Standard errors: bootstrap (4 successful refits; 20 clusters)
 
-   Term Outcome  Estimate Boot Mean  Boot SE  z value Pr(>|z|)     2.5 %   97.5 %
- income    home  0.005038  0.005337 0.005452   0.9241   0.3554 -0.001585  0.01393
- income  travel -0.110900 -0.109800 0.005193 -21.3600   <2e-16 -0.120300 -0.10480
- income   other  0.105900  0.104500 0.005504  19.2300   <2e-16  0.096470  0.11370
-Optimisation took 0.09 seconds, bootstrapping 10 replications took 0.77 seconds
+   Term Outcome     Est.     Mean       SE      z        p     2.5%   97.5%
+ income    home 0.005038 0.006843 0.003624   1.39   0.1645 0.002675 0.01022
+ income  travel  -0.1109  -0.1113  0.00147 -75.47 <2.2e-16  -0.1126 -0.1098
+ income   other   0.1059   0.1044 0.004114  25.73 <2.2e-16   0.1006  0.1096
+Mean and SE refer to bootstrap replications.
+Optimisation took 0.02 seconds, bootstrapping 4 replications took 0.15 seconds
 ```
 
 The pairs bootstrap draws complete observations with replacement: all outcome shares, covariate values and the original weight travel together.
@@ -993,14 +995,8 @@ Bootstrap margins save their effect draws in `$bootstrap.estimates` and add the 
 Changes to the summary's confidence level or printing precision reuse the saved draws without resampling.
 
 The bootstrap accepts `parallel = "no"`, `"multicore"`, or `"snow"`, plus `ncpus` and an optional `cl` for snow workers, as in `boot::boot()`.
-For example, use two processes and display percentage progress as follows:
-
-```r
-# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
-fit.boot2 <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
-                    boot = TRUE, R = 10, seed = 123,
-                    parallel = "snow", ncpus = 2, progress = TRUE)
-```
+To run the example above on two workers with percentage progress, add `parallel = "snow", ncpus = 2L, progress = TRUE` to its `fmlogit()` call.
+Four refits give each worker two to perform.
 
 Snow workers also work on Windows; multicore operation is unavailable there.
 These controls also apply when effects or summaries first request a bootstrap.
@@ -1057,8 +1053,8 @@ valued_change$wtp
 ```
 
 ```
-         Estimate Std. Error   z value    Pr(>|z|)
-income -0.5798445 0.04452303 -13.02347 8.99816e-39
+         Estimate Std. Error   z value     Pr(>|z|)
+income -0.5797742 0.06646067 -8.723568 2.695689e-18
 ```
 
 ```r
@@ -1066,14 +1062,14 @@ summary(valued_change)
 ```
 
 ```
-Marginal effects on the valued aggregate are averaged over 100 observations
-using the model weights.
+Marginal effects on the valued aggregate are averaged over 100
+observations using the model weights.
 Outcome values: home = 0, travel = 10, other = 5
-Standard errors: Krinsky-Robb KR1 (50 draws; CR1 coefficient covariance; 20 clusters)
+Standard errors: Krinsky-Robb KR1 (4 draws; CR1 coefficient covariance; 20 clusters)
 
    Term Estimate Std. Error z value Pr(>|z|)
- income    -0.58     0.0445     -13   <2e-16
-Optimisation took 0.29 seconds, Krinsky-Robb simulation with 50 draws took 0.58 seconds
+ income    -0.58     0.0665   -8.72   <2e-16
+Optimisation took 0.16 seconds, Krinsky-Robb simulation with 4 draws took 0.29 seconds
 ```
 
 ```r
