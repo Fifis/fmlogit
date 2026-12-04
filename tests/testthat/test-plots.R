@@ -5,12 +5,8 @@ fit <- fmlogit(s$y.multinom, s$x, weights = weights)
 margins <- effects(fit, marg.type = "aveacr", varlist = "x1")
 
 test_that("Margins plots align observation groups with the horizontal axis", {
-  file <- tempfile(fileext = ".pdf")
-  grDevices::pdf(file)
-  on.exit({
-    grDevices::dev.off()
-    unlink(file)
-  }, add = TRUE)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
 
   # Group using a design column while plotting against an observed share.
   result <- plot(margins, x.data = fit$x, y = fit$y, against.y = "share1", group.x = "x2",
@@ -39,12 +35,8 @@ test_that("WTP plots average correctly and exclude zero-weight values from their
   expect_equal(as.numeric(crossprod(fit$weights/sum(fit$weights), result$effects)),
                unname(wtp(margins, values)$wtp[, "Estimate"]))
 
-  file <- tempfile(fileext = ".pdf")
-  grDevices::pdf(file)
-  on.exit({
-    grDevices::dev.off()
-    unlink(file)
-  }, add = TRUE)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
 
   grid <- plot(fit, wtp.vec = values, against = "x1", t = 2L, varlist = "x1", effect = "marginal",
                se = TRUE, type = NULL)

@@ -309,17 +309,18 @@ se <- cbind(HC1 = sqrt(diag(v.hc)), CR1 = sqrt(diag(vcov(fit.cr))))
 round(cbind(se, ratio = se[, "CR1"]/se[, "HC1"]), 3)
 
 # Save one bootstrap for use by both coefficient and effects summaries
-# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
-fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10)
+# Use 1000 bootstrap replications in practice. Four refits keep this example quick.
+sim.boot <- simulatedShares(N = 60L, J = 3L, K = 2L, seed = 1L)
+fit.b <- fmlogit(sim.boot$y.dirichlet, sim.boot$x, boot = TRUE, R = 4L, seed = 93L)
 summary(fit.b)
 ame <- effects.fmlogit(fit.b, marg.type = "aveacr")
 summary(ame)
 
 # Parallel bootstrap, including on Windows
 \dontrun{
-# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
-fit.b <- fmlogit(sim$y.dirichlet, sim$x, method = "NR", boot = TRUE, R = 10,
-                 parallel = "snow", ncpus = 2, progress = TRUE)
+# Use 1000 bootstrap replications in practice. Here each worker handles two refits.
+fit.b <- fmlogit(sim.boot$y.dirichlet, sim.boot$x, boot = TRUE, R = 4L, seed = 93L,
+                 parallel = "snow", ncpus = 2L, progress = TRUE)
 }
 }
 \references{

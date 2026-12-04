@@ -1,8 +1,8 @@
-s <- simulatedShares(N = 36L, J = 3L, K = 3L, seed = 5L)
-w <- c(0, seq_len(35L))
+s <- simulatedShares(N = 24L, J = 3L, K = 3L, seed = 5L)
+w <- seq_len(nrow(s$x)) - 1L
 y <- s$y.dirichlet
 y[2L, ] <- NA_real_
-cluster <- rep(1:2, each = 18L)
+cluster <- rep(1:2, each = 12L)
 fit <- fmlogit(y, s$x, weights = w)
 grouped <- fmlogit(y, s$x, weights = w, cluster = cluster,
                    beta0 = coef(fit))

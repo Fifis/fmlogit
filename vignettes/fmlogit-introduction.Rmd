@@ -328,11 +328,15 @@ Coefficient SEs use the ordinary sample covariance of successful coefficient est
 Failed or non-convergent refits are omitted with a warning, and at least two successful refits are required.
 Setting `boot = TRUE` saves these refits for `summary(fit.boot)` and `effects(fit.boot)`, which both use them by default.
 Use `se = "boot"` in `fmlogit()` to make `vcov(fit.boot)` return the bootstrap covariance as well.
+The example uses a smaller simulated sample, with two observations in each cluster.
 
 ```r
-# Use 1000 bootstrap replications in practice. Fewer refits save time in package preparation.
-fit.boot <- fmlogit(y, x, weights = weights, cluster = cluster, method = "NR",
-                   boot = TRUE, R = 10, seed = 123)
+# Use 1000 bootstrap replications in practice. Four refits keep this example quick.
+sim.boot <- simulatedShares(N = 60L, J = 3L, K = 2L, seed = 1L)
+cluster.boot <- rep(seq_len(nrow(sim.boot$x)/2L), each = 2L)
+weights.boot <- exp(sim.boot$x[, "x1"]/3)
+fit.boot <- fmlogit(sim.boot$y.dirichlet, sim.boot$x, weights = weights.boot,
+                   cluster = cluster.boot, boot = TRUE, R = 4L, seed = 93L)
 summary(fit.boot)
 ame.boot <- effects.fmlogit(fit.boot, marg.type = "aveacr")
 summary(ame.boot)
@@ -360,7 +364,7 @@ Bootstrap margins save the effect draws in `bootstrap.estimates`, and `wtp()` ap
 Summaries can therefore calculate aggregate percentile intervals, or change the confidence level, without repeating the bootstrap or effect evaluations.
 
 Bootstrap controls follow `boot::boot()`: `parallel = "no"`, `"multicore"`, or `"snow"`, with `ncpus` and an optional `cl` for snow workers.
-Adding `parallel = "snow", ncpus = 2, progress = TRUE` to the fit above uses two processes and displays percentage progress.
+Adding `parallel = "snow", ncpus = 2L, progress = TRUE` to the fit above gives each of the two workers two refits and displays percentage progress.
 Snow workers work on Windows; multicore operation is unavailable on Windows.
 The same controls are accepted when effects or summaries first request a bootstrap.
 Progress defaults to `interactive()`: use `progress = TRUE` in scripts or `progress = FALSE` to suppress it.

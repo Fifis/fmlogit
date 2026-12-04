@@ -100,8 +100,8 @@ Some of those tasks can be programmed using general Stata commands.
 f <- cbind(governing, safety, education, recreation, social, urbanplanning) ~ pol + houseval + popdens
 ```
 
-The examples below use 1,000 Krinsky–Robb draws (fast) and 1,000 bootstrap (slow) replications.
-Reduce `R` to 100 draws to save time.
+Use 1,000 Krinsky–Robb draws or bootstrap replications in practice.
+The commands below use 50 Krinsky–Robb draws and 4 bootstrap replications to run quickly.
 
 | Task | Stata | R |
 | :--- | :--- | :--- |
@@ -142,11 +142,11 @@ Reduce `R` to 100 draws to save time.
 | Plot the preceding safety slopes | `marginsplot` | `plot(c(1.5, 2.5), grid.fx$effects["safety", ], type = "b", xlab = "House value", ylab = "Safety share slope")` |
 | Average slopes separately within political groups | `margins, dydx(houseval) over(pol) predict(outcome(safety))` | `summary(effects(fit, varlist = "houseval", marg.type = "aveacr", by = "pol"))` |
 | Retain the joint covariance of effects across profiles and outcomes | `matrix list r(V)` after `margins` for the requested profile and outcome combination | `vcov(grid.fx)` |
-| Use Krinsky–Robb simulation for the effect SEs | | `summary(mfx, se = "KR1", R = 1000, seed = 42)` |
-| Bootstrap the coefficients by resampling observations | `bootstrap _b, reps(1000) rseed(42): fmlogit $bshares, eta(ib0.pol houseval popdens)` | `boot.fit <- fmlogit(f, data = d, boot = TRUE, R = 1000, seed = 42)` |
+| Use Krinsky–Robb simulation for the effect SEs | | `summary(mfx, se = "KR1", R = 50L, seed = 42)` |
+| Bootstrap the coefficients by resampling observations | `bootstrap _b, reps(4) rseed(42): fmlogit $bshares, eta(ib0.pol houseval popdens)` | `boot.fit <- fmlogit(f, data = d, boot = TRUE, R = 4L, seed = 42)` |
 | Show percentile bootstrap intervals for the coefficients | `estat bootstrap, percentile` | `summary(boot.fit, level = 0.95)` |
 | Reuse saved coefficient draws for effect intervals | | `summary(effects(boot.fit, varlist = "houseval", marg.type = "aveacr"))` |
-| Use 4 CPU cores for bootstrap refits | | `fmlogit(f, data = d, boot = TRUE, R = 1000, seed = 42, parallel = "snow", ncpus = 4)` |
+| Use 4 CPU cores for bootstrap refits | | `fmlogit(f, data = d, boot = TRUE, R = 4L, seed = 42, parallel = "snow", ncpus = 4)` |
 | Value and combine effects across the six shares | | `wtp(mfx, wtp.vec = c(0, 10, 4, 2, 6, 8))` |
 | Hand a coefficient table to another tool | `matrix list r(table)` after the coefficient display | `lmtest::coeftest(fit, df = Inf)` |
 | Render a coefficient table in an HTML report | | `knitr::kable(summary(fit)$coefficients, digits = 3)` |

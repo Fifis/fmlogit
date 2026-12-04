@@ -1,6 +1,6 @@
 Package: fmlogit
 Title: Fractional Multinomial Logit using QMLE
-Version: 3.0.0
+Version: 4.0.0
 Authors@R: c(person(given = c("Andreï", "Victorovitch"), family = "Kostyrka",
              role = c("aut", "cre"), email = "andrei.kostyrka@gmail.com", comment = c(ORCID = "0009-0001-8524-1182")),
              person(given = c("James", "Xinde"), family = "Ji",

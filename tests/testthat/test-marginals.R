@@ -38,17 +38,17 @@ test_that("Krinsky-Robb uncertainty is stable and preserves the caller seed", {
   object <- margins.fit
   # Small coefficient uncertainty makes the delta approximation accurate.
   object$vcov.full <- object$vcov.full/100
-  delta <- effects.fmlogit(object, marg.type = "aveacr", varlist = "income", se = "HC0")
-  kr <- effects.fmlogit(object, marg.type = "aveacr", varlist = "income", se = "KR0", R = 40L)
+  delta <- effects(object, varlist = "income", se = "HC0")
+  kr <- effects(object, varlist = "income", se = "KR0", R = 40L)
   expect_lt(max(abs(kr$se/delta$se - 1)), 0.35)
 
   fit <- margins.fit
   restore.seed <- preserveSeed()
   on.exit(restore.seed(), add = TRUE)
   set.seed(123)
-  caller <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = NULL, R = 8L)
+  caller <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = NULL, R = 4L)
   rm(".Random.seed", envir = .GlobalEnv)
-  local <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = 123, R = 8L)
+  local <- effects(fit, effect = "discrete", at = c(0, 1), se = "KR0", seed = 123, R = 4L)
   expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
   expect_identical(local$vcov.full, caller$vcov.full)
 })

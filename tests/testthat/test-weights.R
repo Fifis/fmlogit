@@ -50,19 +50,19 @@ test_that("Tiny covariance changes preserve same-seed simulation results", {
   # Changing this negligible entry can reverse LAPACK's eigenvector signs.
   fit$vcov.full[1L, 1L] <- fit$vcov.full[1L, 1L] - 1e-19
   other$vcov.full[1L, 1L] <- other$vcov.full[1L, 1L] + 1e-19
-  result <- effects(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
-  comparison <- effects(other, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
+  result <- effects(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 4L)
+  comparison <- effects(other, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 4L)
   expect_equal(vcov(result), vcov(comparison), tolerance = 1e-6)
 })
 
 test_that("Rescaling weights preserves simulated uncertainty with few clusters", {
-  s <- simulatedShares(N = 80L, J = 2L, K = 3L, seed = 5L)
+  s <- simulatedShares(N = 40L, J = 2L, K = 2L, seed = 5L)
   weights <- exp(s$x[, "x1"]/2)
-  cluster <- rep(1:2, each = 40L)
+  cluster <- rep(1:2, each = 20L)
   fit <- fmlogit(s$y.dirichlet, s$x, weights = weights, cluster = cluster)
   rescaled <- fmlogit(s$y.dirichlet, s$x, weights = 1e4*weights, cluster = cluster)
   # With two clusters the covariance is singular. Its square root can be sensitive to round-off.
-  result <- effects(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
-  comparison <- effects(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 12L)
+  result <- effects(fit, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 4L)
+  comparison <- effects(rescaled, marg.type = "aveacr", varlist = "x1", se = "KR0", R = 4L)
   expect_equal(result$vcov.full, comparison$vcov.full, tolerance = 1e-6)
 })
