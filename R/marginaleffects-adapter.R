@@ -11,8 +11,9 @@
 #' @return The result returned by \code{fun}, with one outcome per
 #'   \code{group} in the output.
 #' @details
-#' Use the names of the processed design columns in \code{variables} and
-#' \code{newdata}. Predictions can be evaluated on the response or link
+#' Use the original covariate names in \code{variables} and \code{newdata}
+#' for a formula fit, or the processed design names for a matrix fit.
+#' Predictions can be evaluated on the response or link
 #' scale. You can supply a \code{marginaleffects::datagrid()} call
 #' to evaluate several profiles. To average across the estimation sample
 #' with the original fitting weights, pass \code{wts = weights(object)}
@@ -51,7 +52,8 @@ withMarginaleffects <- function(object, fun, ...) {
   classes <- getOption("marginaleffects_model_classes")
   old <- options(marginaleffects_model_classes = union(classes, "fmlogit"))
   on.exit(options(old), add = TRUE)
-  data <- as.data.frame(object$x[, -1L, drop = FALSE])
+  data <- object$formula.data
+  if (is.null(data)) data <- as.data.frame(object$x[, -1L, drop = FALSE])
   # Some marginaleffects functions re-evaluate arguments in the caller.
   env <- new.env(parent = parent.frame())
   env$.fmlogit.object <- marginaleffects::set_modeldata(object, data)
@@ -79,7 +81,7 @@ get_vcov.fmlogit <- function(model, vcov = NULL, ...) {
 
 get_predict.fmlogit <- function(model, newdata, type = "response", ...) {
   type <- match.arg(type, c("response", "link"))
-  xnames <- colnames(model$x)[-1L]
+  xnames <- if (is.null(model$formula.data)) colnames(model$x)[-1L] else names(model$formula.data)
   newdata <- as.data.frame(newdata)
   p <- stats::predict(model, newdata = newdata[, xnames, drop = FALSE], type = type)
   rowid <- if ("rowid" %in% names(newdata)) newdata$rowid else seq_len(nrow(p))

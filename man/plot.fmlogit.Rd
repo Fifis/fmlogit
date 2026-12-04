@@ -36,7 +36,8 @@
   se = FALSE,
   R = 1000L,
   xlab = NULL,
-  ...
+  ...,
+  design = FALSE
 )
 }
 \arguments{
@@ -47,14 +48,13 @@
 order. Covariate names select all their groups. Defaults to all available
 effects, excluding the intercept for a fitted model.}
 
-\item{x.data, y}{Optional design and observed-share matrices, such as
+\item{x.data, y}{Optional covariates and observed shares, such as
 \code{fit$x} and \code{fit$y}, aligned with the retained observations.
 Used by the margins method for named axes or groups.}
 
 \item{against}{For margins, a numeric vector of horizontal coordinates.
-For a fitted model, a non-intercept design-column name: vary that column
-from its minimum to maximum among positive-weight observations, fixing
-other columns at their weighted means from the fitted model.
+For a fitted model, the name of a numeric covariate to vary from its
+minimum to maximum among positive-weight observations.
 The default in both methods is to plot the observed effects by row number.}
 
 \item{against.x, against.y}{Column name in \code{x.data} or \code{y} to use as the
@@ -94,6 +94,9 @@ Defaults to \code{FALSE}.}
 \item{R}{Number of bootstrap refits if \code{se = TRUE} inherits bootstrap
 inference and the fitted model has no saved bootstrap. Analytical SEs
 require no draws.}
+
+\item{design}{For a formula fit, set to \code{TRUE} to vary processed
+design columns directly. By default, vary the original covariates.}
 }
 \value{
 Invisibly, a list with \code{x}, the horizontal coordinates;
@@ -118,13 +121,12 @@ pointwise SEs use the joint outcome-effect covariance from
 and estimation weights fixed and inherit the fitted model's inference method.
 Save bootstrap refits with \code{boot = TRUE} when fitting to reuse them
 across evaluation points. Each bar extends one SE on either side of the estimate.
-For a profile curve, other design columns are fixed at their weighted means,
-and the grid spans the positive-weight observations. Plots of individual
-effects retain every row, including zero-weight observations, without
-rescaling the effects.
-Effects refer to processed design columns; varying one column does not
-update related factor indicators, powers, or interactions. See
-\code{effects.fmlogit()} for the reference-profile and averaging definitions.
+For a profile curve, other covariates are held at their weighted means or,
+for categories in a formula fit, their weighted modal levels. The formula
+rebuilds the design at each grid point, including interactions. Plots of
+individual effects retain every row, including zero-weight observations,
+without rescaling the effects. See \code{effects.fmlogit()} for the
+reference-profile and averaging definitions.
 }
 \examples{
 x <- data.frame(income = seq(-1, 1, length.out = 40), urban = rep(0:1, 20))

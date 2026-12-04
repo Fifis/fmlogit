@@ -63,6 +63,30 @@ test_that("A weighted formula fit preserves design terms and retained rows", {
   expect_equal(unname(coef(fit)), unname(coef(reference)))
   expect_equal(unname(vcov(fit)), unname(vcov(reference)))
 
+  # The same factor level must retain its fitted coding at both incomes.
+  profiles <- data.frame(income = c(2, 6), urban = "urban")
+  old <- options(contrasts = c("contr.sum", "contr.poly"))
+  shares <- tryCatch(predict(fit, profiles), finally = options(old))
+  expected <- predict(reference, cbind(profiles$income, 1, profiles$income))
+  expect_equal(unname(as.matrix(shares)), unname(as.matrix(expected)))
+
+  change <- effects(fit, effect = "discrete", varlist = "income", at = profiles[1L, ],
+                    endpoints = list(income = c(2, 6)))
+  expect_equal(unname(drop(change$effects)), as.numeric(shares[2L, ] - shares[1L, ]))
+
+  # A short discrete change tends to the marginal effect, including its SE.
+  step <- 1e-4
+  short <- effects(fit, effect = "discrete", varlist = "income", at = profiles[1L, ],
+                   endpoints = list(income = 2 + c(-step, step)), se = "CR1")
+  slope <- effects(fit, varlist = "income", at = profiles[1L, ], se = "CR1")
+  expect_equal(slope$effects, short$effects/(2*step), tolerance = 1e-5)
+  expect_equal(slope$se, short$se/(2*step), tolerance = 1e-5)
+
+  factor.change <- effects(fit, effect = "discrete", varlist = "urban", at = c(income = 2),
+                           endpoints = list(urban = c("rural", "urban")))
+  rural <- predict(reference, c(2, 0, 0))
+  expect_equal(unname(drop(factor.change$effects)), as.numeric(shares[1L, ] - rural))
+
   # Users may supply new cluster identifiers before or after dropping rows.
   replacement <- rep(1:3, length.out = nrow(d))
   from.original <- summary(fit, cluster = replacement)

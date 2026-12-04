@@ -344,7 +344,8 @@ pairwiseStart <- function(y, x, weights) {
 #'   `call` retains the actual function call, while `formula.text` describes
 #'   the processed design used in the printed pseudo formula. `optimiser`
 #'   records the method, iteration count, convergence code, and message.
-#'   A formula fit also retains its `terms`.
+#'   A formula fit also retains its `terms`, factor levels and contrasts.
+#'   `formula.data` contains the original covariate values for the retained rows.
 #'   `timings` contains elapsed seconds for `optimisation` and, when computed,
 #'   `bootstrap`.
 #'   `count`, `y`, `x`, `weights`, and `row.no` describe the retained sample.
@@ -516,7 +517,17 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     x.data <- x.data[, !is.constant, drop = FALSE]
   }
   x <- if (!is.null(terms)) {
-    stats::model.matrix(terms, data = droplevels(frame[keep.rows, , drop = FALSE]))
+    frame <- frame[keep.rows, , drop = FALSE]
+    for (variable in names(frame)) {
+      values <- frame[[variable]]
+      if (is.factor(values) && nlevels(values) > length(unique(values))) {
+        if (!is.null(attr(values, "contrasts"))) {
+          warning("Contrasts for '", variable, "' were dropped with unused factor levels.")
+        }
+        frame[[variable]] <- droplevels(values)
+      }
+    }
+    formulaDesign(list(terms = terms), frame, fitting = TRUE)
   } else if (ncol(x.data) > 0L) {
     stats::model.matrix(~ ., data = x.data)
   } else {
@@ -609,7 +620,13 @@ fmlogit <- function(y, x, weights = NULL, beta0 = NULL,
     fitted.values = p,
     fit.control = list(method = method, iterlim = iterlim, reltol = reltol, arguments = list(...))
   ), class = "fmlogit")
-  if (!is.null(terms)) object$terms <- terms
+  if (!is.null(terms)) {
+    object$terms <- terms
+    object$xlevels <- stats::.getXlevels(terms, frame)
+    object$contrasts <- attr(x, "contrasts")
+    object$formula.data <- formulaData(terms, data, N0)[keep.rows, , drop = FALSE]
+    rownames(object$formula.data) <- rownames(x)
+  }
   if (boot || se == "boot") {
     object$bootstrap <- bootstrapModel(object, R, seed, parallel, ncpus, cl, progress = progress)
   }

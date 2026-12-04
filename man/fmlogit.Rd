@@ -116,7 +116,8 @@ quasi-log-likelihood. \code{conv.code} and \code{convergence} describe optimisat
 \code{call} retains the actual function call, while \code{formula.text} describes
 the processed design used in the printed pseudo formula. \code{optimiser}
 records the method, iteration count, convergence code, and message.
-A formula fit also retains its \code{terms}.
+A formula fit also retains its \code{terms}, factor levels and contrasts.
+\code{formula.data} contains the original covariate values for the retained rows.
 \code{timings} contains elapsed seconds for \code{optimisation} and, when computed,
 \code{bootstrap}.
 \code{count}, \code{y}, \code{x}, \code{weights}, and \code{row.no} describe the retained sample.

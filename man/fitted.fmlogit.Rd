@@ -16,7 +16,8 @@
   newbeta = NULL,
   type = c("response", "link", "score"),
   se.fit = FALSE,
-  ...
+  ...,
+  design = FALSE
 )
 }
 \arguments{
@@ -24,12 +25,11 @@
 
 \item{...}{Unused additional arguments.}
 
-\item{newdata}{Optional finite numeric matrix or data frame containing the
-design columns in \code{colnames(object$x)[-1]} order, excluding
-the intercept. A numeric vector supplies one observation. For several
-observations of a single regressor, use a one-column matrix or data frame.
-Factor indicators and interactions must already be coded as in
-\code{object$x}. If \code{NULL}, use the retained estimation observations.}
+\item{newdata}{Data frame or named matrix of original covariates for a
+formula fit. For a matrix fit or with \code{design = TRUE}, supply the
+finite numeric design columns in model order, excluding the intercept.
+A numeric vector supplies one observation in that case.
+If \code{NULL}, use the retained estimation observations.}
 
 \item{newbeta}{Optional finite \code{J}-by-\code{K} coefficient matrix, with
 outcomes and design columns in the same order as \code{object$coefficient},
@@ -43,6 +43,9 @@ observation-level scores on the retained estimation sample.}
 \item{se.fit}{Logical. If \code{TRUE}, return standard errors of the
 estimated indices or mean shares using \code{vcov(object)}.
 Supply neither \code{newbeta} nor \code{type = "score"} with this option.}
+
+\item{design}{Use the processed design columns of a formula fit? The
+default uses its original covariates.}
 }
 \value{
 \code{fitted()}, \code{residuals()} and response and link
@@ -60,7 +63,10 @@ a fractional multinomial logit model.
 \details{
 Predictions use \eqn{p_{ij} = \exp(x_i' \beta_j) /
   \sum_h \exp(x_i' \beta_h)}, evaluated with the estimator's stable softmax.
-The intercept is added as the first design column. Response residuals are
+Prediction from original covariates uses the fitted formula, factor levels
+and contrasts to rebuild the design. This updates interaction columns
+whenever one of their covariates changes. The first design column is the
+intercept. Response residuals are
 \eqn{y_{ij} - p_{ij}}; their rows sum to zero.
 The first outcome is the baseline. Before prediction, its coefficients are
 subtracted from every row of \code{newbeta}, leaving the first row zero.

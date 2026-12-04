@@ -23,9 +23,10 @@ marginSpecification <- function(object, varlist, aggregate = FALSE) {
   specification <- object$specification
   grouped <- !is.null(specification$by)
   discrete <- identical(specification$effect, "discrete")
+  raw <- !isTRUE(specification$design) && !is.null(object$model$formula.data)
   if (!is.null(object$evaluation)) out$evaluation <- object$evaluation[varlist, , drop = FALSE]
   description <- if (discrete) {
-    endpoints <- if (is.null(specification$endpoints)) "from each covariate's minimum to its maximum"
+    endpoints <- if (!raw && is.null(specification$endpoints)) "from each covariate's minimum to its maximum"
                  else "between the displayed endpoints"
     paste("Changes in", if (aggregate) "the valued aggregate" else "expected shares", endpoints)
   } else if (aggregate) "Marginal effects on the valued aggregate"
@@ -47,11 +48,16 @@ marginSpecification <- function(object, varlist, aggregate = FALSE) {
       names(out$at) <- colnames(x)[-1L]
     } else {
       out$profiles <- profiles
-      if (nrow(profiles) == 1L) out$at <- stats::setNames(as.numeric(profiles[1L, ]), colnames(profiles))
+      if (nrow(profiles) == 1L) {
+        out$at <- if (raw) as.list(profiles[1L, , drop = FALSE])
+                  else stats::setNames(as.numeric(profiles[1L, ]), colnames(profiles))
+      }
     }
     evaluation <- if (at.mean) {
       covariates <- if (discrete) "other covariates" else "covariates"
-      if (grouped) paste("the weighted means of the", covariates, "within each group.")
+      if (raw) paste0("a profile of weighted means and most common categories",
+                      if (grouped) " within each group", ".")
+      else if (grouped) paste("the weighted means of the", covariates, "within each group.")
       else paste0("the weighted mean of the ", covariates, ".")
     } else if (length(out$at) || is.null(profiles)) "the supplied covariate profile."
     else "the supplied covariate profiles."

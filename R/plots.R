@@ -11,13 +11,12 @@
 #' @param varlist Covariate names or displayed effect labels, in the desired
 #'   order. Covariate names select all their groups. Defaults to all available
 #'   effects, excluding the intercept for a fitted model.
-#' @param x.data,y Optional design and observed-share matrices, such as
+#' @param x.data,y Optional covariates and observed shares, such as
 #'   \code{fit$x} and \code{fit$y}, aligned with the retained observations.
 #'   Used by the margins method for named axes or groups.
 #' @param against For margins, a numeric vector of horizontal coordinates.
-#'   For a fitted model, a non-intercept design-column name: vary that column
-#'   from its minimum to maximum among positive-weight observations, fixing
-#'   other columns at their weighted means from the fitted model.
+#'   For a fitted model, the name of a numeric covariate to vary from its
+#'   minimum to maximum among positive-weight observations.
 #'   The default in both methods is to plot the observed effects by row number.
 #' @param against.x,against.y Column name in \code{x.data} or \code{y} to use as the
 #'   horizontal axis. Supply only one of the three axis arguments.
@@ -41,6 +40,8 @@
 #' @param R Number of bootstrap refits if \code{se = TRUE} inherits bootstrap
 #'   inference and the fitted model has no saved bootstrap. Analytical SEs
 #'   require no draws.
+#' @param design For a formula fit, set to \code{TRUE} to vary processed
+#'   design columns directly. By default, vary the original covariates.
 #' @param ... Base graphics options, including \code{col}, \code{pch},
 #'   \code{lty}, \code{main}, \code{ylab}, and \code{ylim}.
 #'
@@ -55,13 +56,12 @@
 #' and estimation weights fixed and inherit the fitted model's inference method.
 #' Save bootstrap refits with \code{boot = TRUE} when fitting to reuse them
 #' across evaluation points. Each bar extends one SE on either side of the estimate.
-#' For a profile curve, other design columns are fixed at their weighted means,
-#' and the grid spans the positive-weight observations. Plots of individual
-#' effects retain every row, including zero-weight observations, without
-#' rescaling the effects.
-#' Effects refer to processed design columns; varying one column does not
-#' update related factor indicators, powers, or interactions. See
-#' \code{effects.fmlogit()} for the reference-profile and averaging definitions.
+#' For a profile curve, other covariates are held at their weighted means or,
+#' for categories in a formula fit, their weighted modal levels. The formula
+#' rebuilds the design at each grid point, including interactions. Plots of
+#' individual effects retain every row, including zero-weight observations,
+#' without rescaling the effects. See \code{effects.fmlogit()} for the
+#' reference-profile and averaging definitions.
 #'
 #' @return Invisibly, a list with \code{x}, the horizontal coordinates;
 #'   \code{effects}, a matrix with one row per coordinate and one column per
@@ -178,16 +178,19 @@ plot.fmlogit.margins <- function(x, varlist = NULL, x.data = NULL, y = NULL,
 plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
                          mfrow = NULL, t = 500L, effect = c("discrete", "marginal"),
                          type = "l", plot.show = TRUE, se = FALSE, R = 1000L,
-                         xlab = NULL, ...) {
+                         xlab = NULL, ..., design = FALSE) {
   object <- x
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
+  if (!is.logical(design) || length(design) != 1L || is.na(design)) {
+    stop("'design' must be TRUE or FALSE.")
+  }
   effect <- match.arg(effect)
-  x <- object$x
-  y <- object$y
-  N <- nrow(y)
-  J <- ncol(y)
-  K <- ncol(x)
+  raw <- !design && !is.null(object$formula.data)
+  x <- if (raw) object$formula.data else object$x
+  N <- nrow(object$y)
+  J <- ncol(object$y)
   xnames <- colnames(x)
+  if (raw && is.null(varlist)) varlist <- formulaEffectVariables(x, effect)
   varlist <- plotVariables(varlist, xnames)
   weights <- fitWeights(object)
   if (!is.numeric(wtp.vec) || !is.null(dim(wtp.vec)) ||
@@ -200,29 +203,38 @@ plot.fmlogit <- function(x, wtp.vec, varlist = NULL, against = NULL,
   against.values <- seq_len(N)
   if (!is.null(against)) {
     k <- match(against, xnames)
-    if (length(k) != 1L || is.na(k) || k == 1L) stop("'against' must name a non-intercept design column.")
+    if (length(k) != 1L || is.na(k) || (!raw && k == 1L) ||
+        !is.numeric(x[, k]) || !is.null(dim(x[, k]))) {
+      stop("'against' must name a numeric covariate.")
+    }
     if (!is.numeric(t) || length(t) != 1L || !is.finite(t) || t < 1 || t != floor(t)) {
       stop("'t' must be a positive integer.")
     }
     support <- x[weights > 0, k]
     against.values <- seq(min(support), max(support), length.out = t)
-    x.eval <- matrix(rep(weightedColMeans(x, weights), each = t), nrow = t, ncol = K,
-                     dimnames = list(NULL, xnames))
-    x.eval[, k] <- against.values
+    if (raw) {
+      x.eval <- stats::setNames(data.frame(against.values), against)
+    } else {
+      x.eval <- matrix(rep(weightedColMeans(x, weights), each = t), nrow = t, ncol = ncol(x),
+                       dimnames = list(NULL, xnames))
+      x.eval[, k] <- against.values
+    }
   }
 
   se.mat <- NULL
   if (is.null(against) && !se) {
     # Compute observation-level effects in a single call.
-    margins <- effects.fmlogit(object, effect = effect, marg.type = "aveacr", varlist = varlist)
+    margins <- effects.fmlogit(object, effect = effect, marg.type = "aveacr",
+                               varlist = varlist, design = design)
     effects.mat <- wtp(margins, wtp.vec, indv.obs = TRUE)$wtp.obs
   } else {
     effects.mat <- matrix(NA_real_, nrow = nrow(x.eval), ncol = length(varlist),
                           dimnames = list(rownames(x.eval), varlist))
     if (se) se.mat <- effects.mat
     for (i in seq_len(nrow(x.eval))) {
+      at <- if (raw) x.eval[i, , drop = FALSE] else x.eval[i, -1L]
       margins <- effects.fmlogit(object, effect = effect, varlist = varlist,
-                                 at = x.eval[i, -1L], se = se, R = R, progress = TRUE)
+                                 at = at, se = se, R = R, progress = TRUE, design = design)
       result <- wtp(margins, wtp.vec)
       effects.mat[i, ] <- if (se) result$wtp[, "Estimate"] else result$wtp[1L, ]
       if (se) se.mat[i, ] <- result$wtp[, "Std. Error"]

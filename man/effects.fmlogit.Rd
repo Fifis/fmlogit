@@ -22,7 +22,8 @@
   progress = interactive(),
   ...,
   by = NULL,
-  endpoints = NULL
+  endpoints = NULL,
+  design = FALSE
 )
 
 \method{coef}{fmlogit.margins}(object, ...)
@@ -33,12 +34,12 @@
 \item{object}{An object of class \code{"fmlogit"}.}
 
 \item{effect}{Either \code{"marginal"} for derivatives or \code{"discrete"}
-for changes between endpoints. By default these are the fitted sample's
-minimum and maximum among positive-weight rows.}
+for changes between endpoints. The default endpoints use the range of
+the numeric covariate or the first and last observed category among
+positive-weight rows.}
 
 \item{marg.type}{Either \code{"atmean"} (the default) to evaluate effects at
-the weighted mean of the design values, or \code{"aveacr"} for weighted
-average effects.}
+a reference profile, or \code{"aveacr"} for weighted average effects.}
 
 \item{se}{\code{FALSE} (the default) omits standard errors. \code{TRUE}
 inherits the fitted model's method. Select \code{"HC1"} or \code{"CR1"}
@@ -46,14 +47,16 @@ for analytical delta-method standard errors, \code{"KR1"} for Krinsky-Robb
 simulation, or \code{"boot"} for bootstrap standard errors. The options
 \code{"HC0"}, \code{"CR0"}, and \code{"KR0"} omit finite-sample adjustments.}
 
-\item{varlist}{Character vector of column names in \code{object$x}, in the
-desired output order. By default, all columns except the first, intercept
-column are selected. Use \code{"(Intercept)"} to select the intercept.}
+\item{varlist}{Covariate names in the desired output order. For formula
+fits, use the original covariate names. Marginal effects default to the
+numeric covariates. Use \code{effect = "discrete"} for categories.
+For a processed design, the default is all non-intercept design columns.
+Use \code{"(Intercept)"} to select the intercept in that design.}
 
-\item{at}{A named numeric vector, matrix or data frame of design values.
+\item{at}{A named vector, matrix or data frame of covariate values.
 In a matrix or data frame, each row is a profile and its row name labels
 that profile. Name the columns to change and omit the intercept.
-An unnamed vector of all non-intercept design values in model order is
+For a processed design, an unnamed vector in design-column order is
 also accepted for \code{marg.type = "atmean"}.}
 
 \item{R}{Number of joint coefficient draws for Krinsky-Robb simulation,
@@ -82,13 +85,17 @@ or \code{FALSE} to suppress the bars.}
 
 \item{...}{Unused additional arguments.}
 
-\item{by}{A design column name or a grouping vector in original or retained
+\item{by}{A covariate name or a grouping vector in original or retained
 row order. Each group uses its own normalised weights.}
 
 \item{endpoints}{For \code{effect = "discrete"}, a named list of
 \code{c(from, to)} pairs for selected covariates. An entry can also be a
 two-column matrix with one pair per profile in \code{at} order.
-The effect is the fitted share at \code{to} minus that at \code{from}.}
+For a categorical covariate, use category labels. The effect is the
+fitted share at \code{to} minus that at \code{from}.}
+
+\item{design}{Use the processed design columns of a formula fit? The
+default uses its original covariates.}
 }
 \value{
 An object of class \code{"fmlogit.margins"} with:
@@ -138,27 +145,31 @@ conditional mean shares and their marginal derivatives are
 \deqn{p_{ij} = \frac{\exp(x_i' \beta_j)}{\sum_h \exp(x_i' \beta_h)},}
 \deqn{\frac{\partial p_{ij}}{\partial x_{ik}} =
   p_{ij}\left(\beta_{jk} - \sum_h p_{ih}\beta_{hk}\right).}
-Discrete effects replace design column \eqn{k} by each endpoint, keeping
-all other columns fixed, and take the difference between the resulting
+Discrete effects replace the chosen covariate by each endpoint, keeping
+the other covariates fixed, and take the difference between the resulting
 shares. For a centred one-unit change about \eqn{a}, supply
 \code{a + c(-0.5, 0.5)}. For a centred standard-deviation change, multiply
 the offsets by the chosen standard deviation.
 Effects sum to zero across outcomes because the fitted shares sum to one.
 
 Both summaries inherit \code{object$weights}, normalised to sum to one.
-For \code{"atmean"}, each reference profile uses weighted design means
-for columns omitted from \code{at}. For \code{"aveacr"}, the supplied
+For \code{"atmean"}, each reference profile uses weighted means for
+omitted numeric covariates and the most frequent category by weight for
+omitted categorical covariates. For \code{"aveacr"}, the supplied
 values are set for every row and other columns retain their observed values.
 When grouping, the means and averages use observations within each group.
 Every profile is evaluated for every group. The default discrete endpoints
 are shared across groups and use the full positive-weight fitting sample.
 Individual effects are unweighted, including those for zero-weight rows.
-Effects refer to processed design columns. For factor indicators and
-interactions, changing one column does not reconstruct the original data
-or update related design columns.
+For a formula fit, changing a raw covariate rebuilds its factor indicators,
+interactions and transformations. For continuous effects, symmetric finite
+differences of the design give \eqn{\partial x_i/\partial z_{ik}} for a
+change in the raw covariate \eqn{z_{ik}}. The softmax derivative then uses
+this design derivative through the chain rule. Matrix fits and
+\code{design = TRUE} change the selected design column directly.
 
-Analytical standard errors use the exact Jacobian of the requested effects
-and the selected full joint coefficient covariance. All profiles and groups
+Delta-method standard errors use the analytical derivative of the effects
+with respect to the coefficients and the selected joint coefficient covariance. All profiles and groups
 share the same covariance or coefficient draws. Use \code{coef()} and
 \code{vcov()} on the effects object to form differences between profiles
 or groups. For two estimates \eqn{a} and \eqn{b}, the variance of their
@@ -226,12 +237,15 @@ Analytical effect calculations are not timed. Summaries print these elapsed
 seconds on one line to two decimal places.
 }
 \examples{
-x <- data.frame(income = seq(-1, 1, length.out = 30))
-y <- cbind(base = 0.3 + 0.05*x$income,
-           other = 0.7 - 0.05*x$income)
-fit <- fmlogit(y, x, method = "NR")
-effects.fmlogit(fit)
-effects.fmlogit(fit, effect = "discrete", varlist = "income")
+d <- data.frame(income = seq(1, 7, length.out = 30), urban = rep(0:1, 15))
+d$home <- plogis(-1 + 0.2*d$income + 0.1*d$income*d$urban)
+d$other <- 1 - d$home
+fit <- fmlogit(cbind(home, other) ~ income*urban, data = d, method = "NR")
+
+# For an urban observation, both income and income:urban change from 2 to 6.
+predict(fit, newdata = data.frame(income = c(2, 6), urban = 1))
+effects.fmlogit(fit, effect = "discrete", varlist = "income",
+                at = data.frame(urban = 1), endpoints = list(income = c(2, 6)))
 
 sim <- simulatedShares(N = 40, J = 3, K = 3)
 weights <- runif(nrow(sim$x), 1, 5)

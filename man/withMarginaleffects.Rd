@@ -23,8 +23,9 @@ Evaluate predictions, comparisons or slopes with the optional
 \pkg{marginaleffects} package.
 }
 \details{
-Use the names of the processed design columns in \code{variables} and
-\code{newdata}. Predictions can be evaluated on the response or link
+Use the original covariate names in \code{variables} and \code{newdata}
+for a formula fit, or the processed design names for a matrix fit.
+Predictions can be evaluated on the response or link
 scale. You can supply a \code{marginaleffects::datagrid()} call
 to evaluate several profiles. To average across the estimation sample
 with the original fitting weights, pass \code{wts = weights(object)}

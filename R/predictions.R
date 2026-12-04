@@ -7,12 +7,13 @@
 #' a fractional multinomial logit model.
 #'
 #' @param object An object of class \code{"fmlogit"}.
-#' @param newdata Optional finite numeric matrix or data frame containing the
-#'   design columns in \code{colnames(object$x)[-1]} order, excluding
-#'   the intercept. A numeric vector supplies one observation. For several
-#'   observations of a single regressor, use a one-column matrix or data frame.
-#'   Factor indicators and interactions must already be coded as in
-#'   \code{object$x}. If \code{NULL}, use the retained estimation observations.
+#' @param newdata Data frame or named matrix of original covariates for a
+#'   formula fit. For a matrix fit or with \code{design = TRUE}, supply the
+#'   finite numeric design columns in model order, excluding the intercept.
+#'   A numeric vector supplies one observation in that case.
+#'   If \code{NULL}, use the retained estimation observations.
+#' @param design Use the processed design columns of a formula fit? The
+#'   default uses its original covariates.
 #' @param newbeta Optional finite \code{J}-by-\code{K} coefficient matrix, with
 #'   outcomes and design columns in the same order as \code{object$coefficient},
 #'   including the intercept column and baseline row. This applies even when
@@ -28,7 +29,10 @@
 #' @details
 #' Predictions use \eqn{p_{ij} = \exp(x_i' \beta_j) /
 #'   \sum_h \exp(x_i' \beta_h)}, evaluated with the estimator's stable softmax.
-#' The intercept is added as the first design column. Response residuals are
+#' Prediction from original covariates uses the fitted formula, factor levels
+#' and contrasts to rebuild the design. This updates interaction columns
+#' whenever one of their covariates changes. The first design column is the
+#' intercept. Response residuals are
 #' \eqn{y_{ij} - p_{ij}}; their rows sum to zero.
 #' The first outcome is the baseline. Before prediction, its coefficients are
 #' subtracted from every row of \code{newbeta}, leaving the first row zero.
@@ -102,9 +106,12 @@ residuals.fmlogit <- function(object, ...) {
 #' @export predict.fmlogit
 #' @exportS3Method
 predict.fmlogit <- function(object, newdata = NULL, newbeta = NULL,
-                            type = c("response", "link", "score"), se.fit = FALSE, ...) {
+                            type = c("response", "link", "score"), se.fit = FALSE, ..., design = FALSE) {
   if (!inherits(object, "fmlogit")) stop("'object' must be an fmlogit fit.")
   type <- match.arg(type)
+  if (!is.logical(design) || length(design) != 1L || is.na(design)) {
+    stop("'design' must be TRUE or FALSE.")
+  }
   if (!is.logical(se.fit) || length(se.fit) != 1L || is.na(se.fit)) {
     stop("'se.fit' must be TRUE or FALSE.")
   }
@@ -123,6 +130,9 @@ predict.fmlogit <- function(object, newdata = NULL, newbeta = NULL,
   if (is.null(newdata)) {
     x <- object$x
     row.names <- rownames(object$y)
+  } else if (!design && !is.null(object$formula.data)) {
+    x <- formulaDesign(object, newdata)
+    row.names <- rownames(x)
   } else {
     # A vector represents one observation; a matrix has one observation per row.
     x <- if (is.null(dim(newdata))) matrix(newdata, nrow = 1L) else as.matrix(newdata)

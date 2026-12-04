@@ -169,7 +169,7 @@ fit0 <- fmlogit(y, x, weights = weights)
 fit <- fmlogit(cbind(home, travel, other) ~ income + urban,
                data = d, weights = weights)
 fit
-identical(fit0, fit)
+identical(coef(fit0), coef(fit))
 ```
 
 ```
@@ -812,9 +812,9 @@ other  -0.2060 -0.0552
 These are weighted average discrete effects across the same observations,
 not differences between the observed means of the urban groups. They are
 point estimates only: standard errors for these joint factor contrasts
-require recomputing each contrast for joint coefficient draws. Setting
-`effect = "discrete"` in `effects.fmlogit()` changes only one design column
-at a time, so it cannot directly compute a general multi-level factor contrast.
+require the joint covariance. With the matrix fit used here,
+`effects.fmlogit()` changes one design column at a time. A formula fit
+can change the original factor directly and calculate its standard error.
 For example, the following valid single-column change compares levels 0
 and 2 at income 4, with `urban1` fixed at zero:
 
@@ -892,11 +892,24 @@ head(residuals(fit.cluster))
 6 -0.14104977 -0.01543880  0.1564886
 ```
 
-For new observations, `predict()` expects the processed, numeric design
-columns in the order of `colnames(fit$x)[-1]`, with the intercept
-excluded. Factors must already be encoded into the same design columns.
-The example above uses the two dummy indicators to represent urbanisation
-levels 0 and 2.
+For the matrix fit above, supply the numeric design columns in model order,
+excluding the intercept. The two indicators represent urbanisation levels 0
+and 2.
+
+With a formula fit, supply the original covariates. For an observation at
+urbanisation level 1, moving income from 2 to 6 changes both income and its
+interaction with that level. Predictions and discrete effects rebuild both
+columns from the formula, using the same fitted coefficients.
+
+```r
+fit.interaction <- fmlogit(cbind(home, travel, other) ~ income*urban,
+                          data = d, weights = weights, cluster = cluster, method = "NR")
+profiles <- data.frame(income = c(2, 6), urban = "1")
+predict(fit.interaction, newdata = profiles)
+effects.fmlogit(fit.interaction, effect = "discrete", varlist = "income",
+                at = data.frame(urban = "1"), endpoints = list(income = c(2, 6)),
+                se = "CR1")
+```
 
 ### Plotting
 
